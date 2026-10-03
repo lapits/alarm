@@ -47,7 +47,7 @@ std::optional<bool> parseOnOff(const std::string& s) {
 const std::vector<CommandInfo>& commandList() {
     static const std::vector<CommandInfo> list = {
         {"HELP", false},  {"STATUS", false},    {"OK", false},   {"TEST", false},   {"PAUSE", false},
-        {"RESUME", false}, {"LIST", false},     {"TIMEOUT", true}, {"GRACE", true}, {"MODE", true},
+        {"RESUME", false}, {"LIST", false},     {"TIMEOUT", true}, {"GRACE", true}, {"MOTION", true},
         {"ADD", true},    {"DEL", true},        {"CALL", true},  {"SOUND", true},   {"HEARTBEAT", true},
         {"NAME", true},
     };
@@ -123,25 +123,14 @@ std::string CommandProcessor::execute(const CommandSource& src, const std::strin
         return msg::graceSet(*v);
     }
 
-    if (kw == "MODE") {
-        std::string u = text::upperAscii(arg);
-        ActivityMode m;
-        if (u == "BUTTON")
-            m = ActivityMode::Button;
-        else if (u == "PIR")
-            m = ActivityMode::Pir;
-        else if (u == "BOTH")
-            m = ActivityMode::Both;
-        else
-            return msg::badMode();
-        settings_.mode = m;
-        host_.settingsChanged();
-        return msg::modeSet(m);
-    }
-
-    if (kw == "CALL" || kw == "SOUND") {
+    if (kw == "MOTION" || kw == "CALL" || kw == "SOUND") {
         auto on = parseOnOff(arg);
         if (!on) return msg::badOnOff();
+        if (kw == "MOTION") {
+            settings_.motionSensor = *on;
+            host_.settingsChanged();
+            return msg::motionSet(*on);
+        }
         if (kw == "CALL") {
             settings_.callOnAlert = *on;
             host_.settingsChanged();

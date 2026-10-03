@@ -29,7 +29,7 @@ struct StatusInfo {
     std::optional<Millis> untilPreAlert;
     PowerInfo power;
     int signal = -1;
-    ActivityMode mode = ActivityMode::Button;
+    bool motionSensor = false;
     int tz = 0;
 };
 
@@ -65,7 +65,7 @@ std::string notPaused();
 // --- Ответы на изменение настроек ---
 std::string timeoutSet(int hours);
 std::string graceSet(int minutes);
-std::string modeSet(ActivityMode mode);
+std::string motionSet(bool on);
 std::string contactSaved(const Contact& c, bool added);
 std::string contactDeleted(const Contact& c);
 std::string callSet(bool on);
@@ -78,7 +78,6 @@ std::string unknownCommand();
 std::string adminOnly();
 std::string badTimeout();
 std::string badGrace();
-std::string badMode();
 std::string badOnOff();
 std::string badHeartbeat();
 std::string badName();

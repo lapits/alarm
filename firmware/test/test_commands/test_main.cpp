@@ -234,9 +234,9 @@ void test_other_settings_commands() {
     TEST_ASSERT_EQUAL(20, settings.graceMinutes);
     TEST_ASSERT_TRUE(contains(sms(kAdmin, "GRACE 0"), "от 1 до 120 мин"));
 
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "MODE both"), "кнопка и датчик движения"));
-    TEST_ASSERT_TRUE(settings.mode == ActivityMode::Both);
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "MODE xyz"), "HELP"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "MOTION on"), "Датчик движения: включён"));
+    TEST_ASSERT_TRUE(settings.motionSensor);
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "MOTION xyz"), "ON или OFF"));
 
     TEST_ASSERT_TRUE(contains(sms(kAdmin, "CALL ON"), "включён"));
     TEST_ASSERT_TRUE(settings.callOnAlert);
@@ -255,7 +255,7 @@ void test_other_settings_commands() {
     TEST_ASSERT_TRUE(contains(sms(kAdmin, "NAME"), "HELP"));
 
     // Регулярный контакт не может менять ничего из этого.
-    for (const char* cmd : {"GRACE 5", "MODE PIR", "CALL OFF", "SOUND OFF", "HEARTBEAT 1", "NAME Икс", "ADD +79001112233", "DEL +79001234567"})
+    for (const char* cmd : {"GRACE 5", "MOTION ON", "CALL OFF", "SOUND OFF", "HEARTBEAT 1", "NAME Икс", "ADD +79001112233", "DEL +79001234567"})
         TEST_ASSERT_TRUE_MESSAGE(contains(sms(kUser, cmd), "только администратору"), cmd);
 }
 

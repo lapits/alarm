@@ -95,11 +95,11 @@ void test_status_worst_case_fits() {
     s.power.external = true;
     s.power.battery = 100;
     s.signal = 100;
-    s.mode = ActivityMode::Both;
+    s.motionSensor = true;
     s.tz = kTz;
     std::string st = msg::status(s);
     TEST_ASSERT_TRUE(contains(st, "пауза до 31.10 12:00"));
-    TEST_ASSERT_TRUE(contains(st, "Режим: кнопка и датчик движения"));
+    TEST_ASSERT_TRUE(contains(st, "Датчик движения: вкл."));
     assertFits(st);
 
     s.state = DeviceState::Monitoring;

@@ -10,12 +10,6 @@
 
 namespace alarmcore {
 
-enum class ActivityMode : uint8_t {
-    Button = 0,  // только кнопка «Я в порядке»
-    Pir = 1,     // только датчик движения
-    Both = 2,    // оба источника
-};
-
 struct Contact {
     std::string phone;  // E.164
     std::string name;   // может быть пустым
@@ -34,7 +28,7 @@ struct Settings {
 
     int timeoutHours = 24;
     int graceMinutes = 15;
-    ActivityMode mode = ActivityMode::Button;
+    bool motionSensor = false;  // датчик движения тоже считается активностью (кнопка — всегда)
     bool callOnAlert = false;
     bool alertSound = false;
     int heartbeatDays = 7;  // 0 — heartbeat выключен
@@ -57,7 +51,7 @@ struct Settings {
     bool valid() const;
 };
 
-constexpr uint8_t kSettingsVersion = 1;
+constexpr uint8_t kSettingsVersion = 2;
 constexpr const char* kSettingsKey = "cfg";
 
 std::vector<uint8_t> serializeSettings(const Settings& s);

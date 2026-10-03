@@ -86,7 +86,7 @@ void test_activity_after_boot_wins_over_saved_state() {
 }
 
 void test_activity_writes_are_throttled() {
-    rig->sms(kAdminPhone, "MODE BOTH");
+    rig->sms(kAdminPhone, "MOTION ON");
     int before = rig->storage.saveCount["state"];
     for (int i = 0; i < 60; ++i) {  // движение каждую минуту в течение часа
         rig->motionPulse();
@@ -97,7 +97,7 @@ void test_activity_writes_are_throttled() {
 }
 
 void test_throttled_countdown_is_at_most_ten_minutes_shorter() {
-    rig->sms(kAdminPhone, "MODE BOTH");
+    rig->sms(kAdminPhone, "MOTION ON");
     for (int i = 0; i < 30; ++i) {
         rig->motionPulse();
         rig->runFor(kMinute - 2500);
