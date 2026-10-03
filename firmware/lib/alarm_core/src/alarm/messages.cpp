@@ -8,6 +8,9 @@ namespace {
 
 const char* const kHelpHint = " Справка: HELP";
 
+// Оставшееся время округляем вверх до минуты: «осталось 3 ч 59 мин 58 с» — это «4 ч».
+Millis ceilMinute(Millis ms) { return ms <= 0 ? 0 : (ms + kMinute - 1) / kMinute * kMinute; }
+
 std::string power(const PowerInfo& p) {
     std::string out = p.external ? "сеть" : "аккумулятор";
     if (p.battery >= 0) out += p.external ? ", аккум. " + std::to_string(p.battery) + "%" : " " + std::to_string(p.battery) + "%";
@@ -36,7 +39,7 @@ std::string stateName(const StatusInfo& s) {
             return "предтревога";
         case DeviceState::Paused:
             if (s.pauseUntilUtc) return "пауза до " + fmt::dateTime(*s.pauseUntilUtc, s.tz);
-            return "пауза ещё " + fmt::duration(s.pauseRemaining);
+            return "пауза ещё " + fmt::duration(ceilMinute(s.pauseRemaining));
         case DeviceState::AlertInactivity:
             return s.alertAcked ? "тревога (принята)" : "ТРЕВОГА, не подтверждена";
         case DeviceState::AlertSos:
@@ -73,7 +76,7 @@ std::string help() {
 std::string status(const StatusInfo& s) {
     std::string out = s.deviceName + ": " + stateName(s) + ". ";
     if (s.state != DeviceState::Unconfigured) out += lastActivity(s.lastActivityUtc, s.sinceActivity, s.tz) + " ";
-    if (s.untilPreAlert) out += "До предтревоги: " + fmt::duration(*s.untilPreAlert) + ". ";
+    if (s.untilPreAlert) out += "До предтревоги: " + fmt::duration(ceilMinute(*s.untilPreAlert)) + ". ";
     out += "Питание: " + power(s.power) + ". ";
     out += "Сигнал: " + (s.signal >= 0 ? std::to_string(s.signal) + "%" : std::string("нет данных")) + ". ";
     out += "Режим: " + modeName(s.mode) + ".";
@@ -126,12 +129,12 @@ std::string testMessage(const std::string& deviceName) {
 std::string testSent(size_t contacts) { return "Тест отправлен всем контактам: " + std::to_string(contacts) + "."; }
 
 std::string pauseSet(std::optional<int64_t> untilUtc, Millis duration, int tz) {
-    std::string out = untilUtc ? "Пауза до " + fmt::dateTime(*untilUtc, tz) : "Пауза на " + fmt::duration(duration);
+    std::string out = untilUtc ? "Пауза до " + fmt::dateTime(*untilUtc, tz) : "Пауза на " + fmt::duration(ceilMinute(duration));
     return out + ". Снять раньше: RESUME или кнопка «Я в порядке».";
 }
 
 std::string resumed(Millis untilPreAlert) {
-    return "Наблюдение возобновлено. До предтревоги: " + fmt::duration(untilPreAlert) + ".";
+    return "Наблюдение возобновлено. До предтревоги: " + fmt::duration(ceilMinute(untilPreAlert)) + ".";
 }
 
 std::string notPaused() { return "Пауза не была включена, наблюдение идёт."; }
