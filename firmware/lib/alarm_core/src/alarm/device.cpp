@@ -2,7 +2,8 @@
 
 namespace alarmcore {
 
-Device::Device(const Ports& ports) : p_(ports), commands_(settings_, *this) {}
+Device::Device(const Ports& ports)
+    : p_(ports), commands_(settings_, *this), alerts_(settings_, outbox_, ports.gateway, *this) {}
 
 void Device::begin(ResetReason /*reason*/) {
     Millis now = p_.clock.monoMs();
@@ -14,6 +15,10 @@ void Device::begin(ResetReason /*reason*/) {
 
     saved_ = loadState(p_.storage);
     restorePending_ = saved_.referenceUtc || saved_.activityUtc || saved_.pauseEndUtc;
+    if (settings_.configured()) {
+        alerts_.restore(saved_, now);
+        if (alerts_.active() && alerts_.type() == AlertType::Inactivity) monitor_.markTimedOut();
+    }
 
     if (!settings_.configured()) p_.console.print(msg::consoleUnconfigured());
     updateIndicator();
@@ -29,7 +34,9 @@ void Device::tick() {
 
     if (settings_.configured()) handleMonitorEvent(monitor_.tick(now), now);
 
-    outbox_.process(now, p_.gateway);
+    alerts_.tick(now);
+    if (!alerts_.calling()) outbox_.process(now, p_.gateway);  // во время звонка модем занят
+    if (alerts_.consumeChanged()) persist(true);
 
     if (persistDirty_ && now - lastPersist_ >= kPersistInterval) writeState(now);
     updateIndicator();
@@ -43,6 +50,8 @@ std::string Device::consoleCommand(const std::string& line) {
 
 DeviceState Device::state() const {
     if (!settings_.configured()) return DeviceState::Unconfigured;
+    if (alerts_.active())
+        return alerts_.type() == AlertType::Sos ? DeviceState::AlertSos : DeviceState::AlertInactivity;
     switch (monitor_.phase()) {
         case MonitorPhase::Paused:
             return DeviceState::Paused;
@@ -59,8 +68,14 @@ DeviceState Device::state() const {
 
 void Device::pollInputs(Millis now) {
     if (okButton_.update(p_.inputs.okButtonPressed(), now)) onOkPress(now);
-    sosButton_.update(p_.inputs.sosButtonPressed(), now);
+    if (sosButton_.update(p_.inputs.sosButtonPressed(), now)) onSos(now);
     if (motion_.update(p_.inputs.motionDetected(), now)) onMotion(now);
+}
+
+void Device::onSos(Millis now) {
+    p_.indicator.beep(Beep::SosConfirm);
+    if (!settings_.configured()) return;
+    alerts_.raise(AlertType::Sos, now);  // работает и на паузе
 }
 
 void Device::onOkPress(Millis now) {
@@ -82,20 +97,37 @@ void Device::registerActivity(Millis now) {
     touchedSinceBoot_ = true;
     lastActivity_ = now;
     handleMonitorEvent(monitor_.activity(now), now);
+    alerts_.onActivity(msg::alertClear(settings_.deviceName, utcAt(now), p_.clock.tzOffsetMinutes()));
     persist(false);
 }
 
-void Device::handleMonitorEvent(MonitorEvent ev, Millis /*now*/) {
+void Device::handleMonitorEvent(MonitorEvent ev, Millis now) {
     switch (ev) {
         case MonitorEvent::PauseEnded:
             persist(true);
             break;
+        case MonitorEvent::InactivityTimeout:
+            alerts_.raise(AlertType::Inactivity, now);
+            break;
         case MonitorEvent::None:
         case MonitorEvent::PreAlertStarted:
         case MonitorEvent::PreAlertCancelled:
-        case MonitorEvent::InactivityTimeout:
             break;
     }
+}
+
+msg::AlertInfo Device::alertInfo(AlertType type) const {
+    Millis now = p_.clock.monoMs();
+    msg::AlertInfo a;
+    a.type = type;
+    a.deviceName = settings_.deviceName;
+    a.tz = p_.clock.tzOffsetMinutes();
+    Millis last = lastActivity_.value_or(monitor_.reference());
+    a.sinceActivity = now - last;
+    if (lastActivity_) a.lastActivityUtc = utcAt(*lastActivity_);
+    a.power.external = p_.power.externalPower();
+    a.power.battery = p_.power.batteryPercent();
+    return a;
 }
 
 // --- Сохранение и восстановление ---
@@ -151,6 +183,7 @@ void Device::writeState(Millis now) {
         if (lastActivity_) s.activityUtc = utcAt(*lastActivity_);
         s.pauseEndUtc = monitor_.phase() == MonitorPhase::Paused ? utcAt(monitor_.pauseEnd()) : std::nullopt;
     }
+    alerts_.fillState(s);
     saveState(p_.storage, s);
     saved_ = s;
     everPersisted_ = true;
@@ -174,6 +207,13 @@ void Device::handleIncomingSms() {
 
 void Device::updateIndicator() {
     DeviceState st = state();
+    if (alerts_.active()) {
+        // Мигание — до отбоя (чтобы прибор было легко найти), звук — только до подтверждения и если включён.
+        p_.indicator.setLed(LedPattern::AlertActive);
+        p_.indicator.setBuzzer(settings_.alertSound && !alerts_.acked() ? BuzzerPattern::AlertReminder
+                                                                         : BuzzerPattern::Off);
+        return;
+    }
     if (st == DeviceState::PreAlert) {
         p_.indicator.setLed(LedPattern::PreAlert);
         p_.indicator.setBuzzer(BuzzerPattern::PreAlert);
@@ -194,6 +234,7 @@ msg::StatusInfo Device::statusInfo() const {
     msg::StatusInfo s;
     s.deviceName = settings_.deviceName;
     s.state = state();
+    s.alertAcked = alerts_.acked();
     s.tz = p_.clock.tzOffsetMinutes();
     Millis last = lastActivity_.value_or(monitor_.reference());
     s.sinceActivity = now - last;
@@ -224,7 +265,7 @@ void Device::sendToAdmins(const std::string& text, MsgKind kind) {
 
 std::string Device::statusReply() { return msg::status(statusInfo()); }
 
-std::string Device::acknowledge(const CommandSource& /*src*/) { return msg::noActiveAlert(); }
+std::string Device::acknowledge(const CommandSource& src) { return alerts_.acknowledge(src); }
 
 std::string Device::sendTest() {
     sendToAll(msg::testMessage(settings_.deviceName), MsgKind::Test);
