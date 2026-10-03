@@ -8,6 +8,7 @@
 
 #include "alarm/alerts.h"
 #include "alarm/commands.h"
+#include "alarm/health.h"
 #include "alarm/inputs.h"
 #include "alarm/messages.h"
 #include "alarm/monitor.h"
@@ -69,6 +70,7 @@ private:
     void onMotion(Millis now);
     void registerActivity(Millis now);
     void handleMonitorEvent(MonitorEvent ev, Millis now);
+    void tickHealth(Millis now);
 
     // Сохранение и восстановление состояния
     void tryRestore(Millis now);
@@ -95,6 +97,7 @@ private:
     SosButton sosButton_;
     MotionDetector motion_;
     ActivityMonitor monitor_;
+    HealthMonitor health_;
 
     std::optional<Millis> lastActivity_;  // последняя засчитанная активность (для сообщений)
     std::optional<Millis> wallOffset_;    // настенное время (мс UTC) минус монотонное

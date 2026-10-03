@@ -1,11 +1,13 @@
 #include "alarm/device.h"
 
+#include "alarm/indication.h"
+
 namespace alarmcore {
 
 Device::Device(const Ports& ports)
     : p_(ports), commands_(settings_, *this), alerts_(settings_, outbox_, ports.gateway, *this) {}
 
-void Device::begin(ResetReason /*reason*/) {
+void Device::begin(ResetReason reason) {
     Millis now = p_.clock.monoMs();
     syncWallClock(now);
     settings_ = loadSettings(p_.storage);
@@ -15,12 +17,14 @@ void Device::begin(ResetReason /*reason*/) {
 
     saved_ = loadState(p_.storage);
     restorePending_ = saved_.referenceUtc || saved_.activityUtc || saved_.pauseEndUtc;
+    health_.setLastHeartbeatDay(saved_.lastHeartbeatDay);
     if (settings_.configured()) {
         alerts_.restore(saved_, now);
         if (alerts_.active() && alerts_.type() == AlertType::Inactivity) monitor_.markTimedOut();
+        sendToAdmins(msg::boot(settings_.deviceName, reason, statusInfo()), MsgKind::Service);
+    } else {
+        p_.console.print(msg::consoleUnconfigured());
     }
-
-    if (!settings_.configured()) p_.console.print(msg::consoleUnconfigured());
     updateIndicator();
 }
 
@@ -35,6 +39,7 @@ void Device::tick() {
     if (settings_.configured()) handleMonitorEvent(monitor_.tick(now), now);
 
     alerts_.tick(now);
+    if (settings_.configured()) tickHealth(now);
     if (!alerts_.calling()) outbox_.process(now, p_.gateway);  // во время звонка модем занят
     if (alerts_.consumeChanged()) persist(true);
 
@@ -116,6 +121,33 @@ void Device::handleMonitorEvent(MonitorEvent ev, Millis now) {
     }
 }
 
+void Device::tickHealth(Millis now) {
+    const bool external = p_.power.externalPower();
+    const int battery = p_.power.batteryPercent();
+    const std::string& name = settings_.deviceName;
+    for (auto ev : health_.tickPower(now, external, battery)) {
+        switch (ev) {
+            case HealthMonitor::Event::PowerLost:
+                sendToAdmins(msg::powerLost(name, battery), MsgKind::Service);
+                break;
+            case HealthMonitor::Event::PowerRestored:
+                sendToAdmins(msg::powerRestored(name, battery), MsgKind::Service);
+                break;
+            case HealthMonitor::Event::BatteryLow:
+                sendToAdmins(msg::batteryLow(name, battery), MsgKind::Service);
+                break;
+            case HealthMonitor::Event::BatteryCritical:
+                sendToAdmins(msg::batteryCritical(name, battery), MsgKind::Service);
+                break;
+        }
+    }
+    if (auto utc = utcAt(now)) {
+        if (health_.heartbeatDue(*utc, p_.clock.tzOffsetMinutes(), settings_.heartbeatDays))
+            sendToAdmins(msg::heartbeat(name, statusInfo()), MsgKind::Service);
+    }
+    if (health_.consumeChanged()) persist(true);
+}
+
 msg::AlertInfo Device::alertInfo(AlertType type) const {
     Millis now = p_.clock.monoMs();
     msg::AlertInfo a;
@@ -184,6 +216,7 @@ void Device::writeState(Millis now) {
         s.pauseEndUtc = monitor_.phase() == MonitorPhase::Paused ? utcAt(monitor_.pauseEnd()) : std::nullopt;
     }
     alerts_.fillState(s);
+    s.lastHeartbeatDay = health_.lastHeartbeatDay();
     saveState(p_.storage, s);
     saved_ = s;
     everPersisted_ = true;
@@ -207,26 +240,9 @@ void Device::handleIncomingSms() {
 
 void Device::updateIndicator() {
     DeviceState st = state();
-    if (alerts_.active()) {
-        // Мигание — до отбоя (чтобы прибор было легко найти), звук — только до подтверждения и если включён.
-        p_.indicator.setLed(LedPattern::AlertActive);
-        p_.indicator.setBuzzer(settings_.alertSound && !alerts_.acked() ? BuzzerPattern::AlertReminder
-                                                                         : BuzzerPattern::Off);
-        return;
-    }
-    if (st == DeviceState::PreAlert) {
-        p_.indicator.setLed(LedPattern::PreAlert);
-        p_.indicator.setBuzzer(BuzzerPattern::PreAlert);
-        return;
-    }
-    p_.indicator.setBuzzer(BuzzerPattern::Off);
-    if (st == DeviceState::Unconfigured) {
-        p_.indicator.setLed(LedPattern::Unconfigured);
-    } else if (!p_.gateway.networkRegistered()) {
-        p_.indicator.setLed(LedPattern::NoNetwork);
-    } else {
-        p_.indicator.setLed(LedPattern::Normal);
-    }
+    bool low = HealthMonitor::lowBattery(p_.power.externalPower(), p_.power.batteryPercent());
+    p_.indicator.setLed(ledFor(st, p_.gateway.networkRegistered(), low));
+    p_.indicator.setBuzzer(buzzerFor(st, alerts_.acked(), settings_.alertSound));
 }
 
 msg::StatusInfo Device::statusInfo() const {
@@ -265,7 +281,16 @@ void Device::sendToAdmins(const std::string& text, MsgKind kind) {
 
 std::string Device::statusReply() { return msg::status(statusInfo()); }
 
-std::string Device::acknowledge(const CommandSource& src) { return alerts_.acknowledge(src); }
+std::string Device::acknowledge(const CommandSource& src) {
+    std::string reply = alerts_.acknowledge(src);
+    // SOS снят подтверждением: прибор возвращается к наблюдению с полного порога,
+    // даже если до SOS успел истечь льготный период (иначе новых тревог неактивности не будет).
+    if (!alerts_.active() && monitor_.phase() == MonitorPhase::TimedOut) {
+        monitor_.start(p_.clock.monoMs());
+        persist(true);
+    }
+    return reply;
+}
 
 std::string Device::sendTest() {
     sendToAll(msg::testMessage(settings_.deviceName), MsgKind::Test);
