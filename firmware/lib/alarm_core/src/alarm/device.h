@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 
+#include "alarm/alerts.h"
 #include "alarm/commands.h"
 #include "alarm/inputs.h"
 #include "alarm/messages.h"
@@ -18,7 +19,7 @@
 
 namespace alarmcore {
 
-class Device : private CommandHost {
+class Device : private CommandHost, private AlertContext {
 public:
     struct Ports {
         Clock& clock;
@@ -47,6 +48,7 @@ public:
     const Settings& settings() const { return settings_; }
     DeviceState state() const;
     MonitorPhase monitorPhase() const { return monitor_.phase(); }
+    const Alerts& alerts() const { return alerts_; }
 
 private:
     // CommandHost
@@ -57,9 +59,13 @@ private:
     std::string resume() override;
     void settingsChanged() override;
 
+    // AlertContext
+    msg::AlertInfo alertInfo(AlertType type) const override;
+
     // Входы и наблюдение
     void pollInputs(Millis now);
     void onOkPress(Millis now);
+    void onSos(Millis now);
     void onMotion(Millis now);
     void registerActivity(Millis now);
     void handleMonitorEvent(MonitorEvent ev, Millis now);
@@ -83,6 +89,7 @@ private:
     Settings settings_;
     CommandProcessor commands_;
     Outbox outbox_;
+    Alerts alerts_;
 
     OkButton okButton_;
     SosButton sosButton_;
