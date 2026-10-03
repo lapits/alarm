@@ -28,7 +28,7 @@ void runUntil(Millis t) {
     if (t > rig->clock.monoMs()) rig->runFor(t - rig->clock.monoMs());
 }
 
-size_t alerts(const char* phone) { return rig->countTo(phone, "ТРЕВОГА"); }
+size_t alerts(const char* phone) { return rig->countTo(phone, "ТРЕВОГА!"); }
 size_t soses(const char* phone) { return rig->countTo(phone, "SOS!"); }
 
 void expectLast(const char* phone, const std::string& fragment) {
@@ -199,6 +199,18 @@ void test_button_does_not_clear_sos() {
     expectLast(kUserPhone, "принята контактом Саша");
 }
 
+void test_monitoring_resumes_after_escalated_sos_is_acknowledged() {
+    runUntil(kRaise + 30 * kSecond);  // тревога неактивности
+    rig->holdSos(2100);               // поверх неё SOS
+    rig->sms(kUserPhone, "OK");       // SOS подтверждён
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Monitoring);
+    TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
+    // Наблюдение идёт заново: через порог и льготный период — новая тревога неактивности.
+    size_t before = alerts(kAdminPhone);
+    rig->runFor(kRaise + 10 * kSecond);
+    TEST_ASSERT_EQUAL((int)before + 1, (int)alerts(kAdminPhone));
+}
+
 // --- Перезапуск посреди тревоги ---
 
 void test_unacknowledged_alert_is_resent_after_reboot() {
@@ -241,6 +253,7 @@ int main() {
     RUN_TEST(test_activity_clears_inactivity_alert);
     RUN_TEST(test_acknowledged_alert_still_cleared_by_activity);
     RUN_TEST(test_button_does_not_clear_sos);
+    RUN_TEST(test_monitoring_resumes_after_escalated_sos_is_acknowledged);
     RUN_TEST(test_unacknowledged_alert_is_resent_after_reboot);
     RUN_TEST(test_acknowledged_alert_survives_reboot_silently);
     return UNITY_END();

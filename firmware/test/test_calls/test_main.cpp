@@ -79,21 +79,21 @@ void test_first_contact_silent_second_answers() {
 void test_no_calls_when_disabled() {
     runUntil(kRaise + 2 * kHour);
     TEST_ASSERT_TRUE(rig->gw.dialed.empty());
-    TEST_ASSERT_TRUE(rig->countTo(kAdminPhone, "ТРЕВОГА") > 1);
+    TEST_ASSERT_TRUE(rig->countTo(kAdminPhone, "ТРЕВОГА!") > 1);
 }
 
 void test_calls_follow_every_round() {
     rig->sms(kAdminPhone, "CALL ON");  // никто не отвечает
     runUntil(kRaise + 12 * kMinute);
     // Три рассылки (сразу, +1 мин, +11 мин) — после каждой обзвон обоих контактов.
-    TEST_ASSERT_EQUAL(3, (int)rig->countTo(kAdminPhone, "ТРЕВОГА"));
+    TEST_ASSERT_EQUAL(3, (int)rig->countTo(kAdminPhone, "ТРЕВОГА!"));
     TEST_ASSERT_EQUAL(6, (int)rig->gw.dialed.size());
 }
 
 void test_sms_sent_before_calls() {
     rig->sms(kAdminPhone, "CALL ON");
     runUntil(kRaise + 5 * kSecond);
-    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kUserPhone, "ТРЕВОГА"));
+    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kUserPhone, "ТРЕВОГА!"));
     TEST_ASSERT_EQUAL(1, (int)rig->gw.dialed.size());  // звонок начался после SMS
 }
 
