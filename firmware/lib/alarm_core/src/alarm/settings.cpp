@@ -36,7 +36,6 @@ bool Settings::valid() const {
     if (timeoutHours < kMinTimeoutHours || timeoutHours > kMaxTimeoutHours) return false;
     if (graceMinutes < kMinGraceMinutes || graceMinutes > kMaxGraceMinutes) return false;
     if (heartbeatDays != 0 && (heartbeatDays < kMinHeartbeatDays || heartbeatDays > kMaxHeartbeatDays)) return false;
-    if (static_cast<uint8_t>(mode) > static_cast<uint8_t>(ActivityMode::Both)) return false;
     if (!text::isValidName(deviceName, kMaxNameChars)) return false;
     if (contacts.size() > kMaxContacts) return false;
     for (const auto& c : contacts) {
@@ -54,7 +53,7 @@ std::vector<uint8_t> serializeSettings(const Settings& s) {
     w.u8(kSettingsVersion);
     w.u16(static_cast<uint16_t>(s.timeoutHours));
     w.u16(static_cast<uint16_t>(s.graceMinutes));
-    w.u8(static_cast<uint8_t>(s.mode));
+    w.boolean(s.motionSensor);
     w.boolean(s.callOnAlert);
     w.boolean(s.alertSound);
     w.u8(static_cast<uint8_t>(s.heartbeatDays));
@@ -76,7 +75,7 @@ bool deserializeSettings(const std::vector<uint8_t>& data, Settings& out) {
     Settings s;
     s.timeoutHours = r.u16();
     s.graceMinutes = r.u16();
-    s.mode = static_cast<ActivityMode>(r.u8());
+    s.motionSensor = r.boolean();
     s.callOnAlert = r.boolean();
     s.alertSound = r.boolean();
     s.heartbeatDays = r.u8();

@@ -31,7 +31,7 @@ std::string status() {
 
 // --- Источники активности ---
 
-void test_button_press_in_button_mode_resets_timer() {
+void test_button_press_resets_timer() {
     rig->runFor(20 * kHour);
     rig->pressOk();
     TEST_ASSERT_TRUE(rig->ind.beeps.size() == 1 && rig->ind.beeps[0] == Beep::Click);
@@ -40,7 +40,15 @@ void test_button_press_in_button_mode_resets_timer() {
     TEST_ASSERT_TRUE(contains(status(), "До предтревоги: 4 ч"));
 }
 
-void test_motion_ignored_in_button_mode() {
+void test_button_counts_with_motion_sensor_on() {
+    rig->sms(kAdminPhone, "MOTION ON");
+    rig->runFor(20 * kHour);
+    rig->pressOk();
+    rig->runFor(20 * kHour);
+    TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
+}
+
+void test_motion_ignored_when_sensor_off() {
     rig->runFor(20 * kHour);
     rig->motionPulse();
     rig->runFor(30 * kSecond);
@@ -49,8 +57,8 @@ void test_motion_ignored_in_button_mode() {
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::PreAlert);
 }
 
-void test_confirmed_motion_counts_in_both_mode() {
-    rig->sms(kAdminPhone, "MODE BOTH");
+void test_confirmed_motion_counts_when_sensor_on() {
+    rig->sms(kAdminPhone, "MOTION ON");
     rig->runFor(20 * kHour);
     rig->motionPulse();
     rig->runFor(30 * kSecond);
@@ -60,7 +68,7 @@ void test_confirmed_motion_counts_in_both_mode() {
 }
 
 void test_single_motion_does_not_count() {
-    rig->sms(kAdminPhone, "MODE PIR");
+    rig->sms(kAdminPhone, "MOTION ON");
     rig->runFor(20 * kHour);
     rig->motionPulse();
     rig->runFor(4 * kHour);
@@ -127,15 +135,20 @@ void test_button_ends_pause_early() {
     { std::string st = status(); TEST_ASSERT_TRUE_MESSAGE(contains(st, "До предтревоги: 1 сут"), st.c_str()); }
 }
 
-void test_button_ends_pause_even_in_pir_mode() {
-    rig->sms(kAdminPhone, "MODE PIR");
-    rig->sms(kUserPhone, "PAUSE 1d");
+// Тот случай, ради которого кнопка засчитывается всегда: датчик движения включён,
+// человек слышит предтревогу и жмёт кнопку — тревога не уходит.
+void test_button_cancels_prealert_with_motion_sensor_on() {
+    rig->sms(kAdminPhone, "MOTION ON");
+    rig->runFor(24 * kHour + 5 * kMinute);
+    TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::PreAlert);
     rig->pressOk();
+    TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
+    rig->runFor(20 * kMinute);
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
 }
 
 void test_motion_during_pause_is_ignored() {
-    rig->sms(kAdminPhone, "MODE BOTH");
+    rig->sms(kAdminPhone, "MOTION ON");
     rig->sms(kUserPhone, "PAUSE 1d");
     rig->motionPulse();
     rig->runFor(30 * kSecond);
@@ -166,9 +179,10 @@ void test_status_shows_pause_and_activity() {
 
 int main() {
     UNITY_BEGIN();
-    RUN_TEST(test_button_press_in_button_mode_resets_timer);
-    RUN_TEST(test_motion_ignored_in_button_mode);
-    RUN_TEST(test_confirmed_motion_counts_in_both_mode);
+    RUN_TEST(test_button_press_resets_timer);
+    RUN_TEST(test_button_counts_with_motion_sensor_on);
+    RUN_TEST(test_motion_ignored_when_sensor_off);
+    RUN_TEST(test_confirmed_motion_counts_when_sensor_on);
     RUN_TEST(test_single_motion_does_not_count);
     RUN_TEST(test_threshold_not_reached);
     RUN_TEST(test_threshold_reached_starts_prealert);
@@ -177,7 +191,7 @@ int main() {
     RUN_TEST(test_changed_threshold_and_grace_apply);
     RUN_TEST(test_pause_expires_and_full_threshold_restarts);
     RUN_TEST(test_button_ends_pause_early);
-    RUN_TEST(test_button_ends_pause_even_in_pir_mode);
+    RUN_TEST(test_button_cancels_prealert_with_motion_sensor_on);
     RUN_TEST(test_motion_during_pause_is_ignored);
     RUN_TEST(test_resume_command);
     RUN_TEST(test_status_shows_pause_and_activity);

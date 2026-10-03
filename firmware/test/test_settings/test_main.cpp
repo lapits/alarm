@@ -14,7 +14,7 @@ void test_defaults_match_spec() {
     Settings s;
     TEST_ASSERT_EQUAL(24, s.timeoutHours);
     TEST_ASSERT_EQUAL(15, s.graceMinutes);
-    TEST_ASSERT_TRUE(s.mode == ActivityMode::Button);
+    TEST_ASSERT_FALSE(s.motionSensor);
     TEST_ASSERT_FALSE(s.callOnAlert);
     TEST_ASSERT_FALSE(s.alertSound);
     TEST_ASSERT_EQUAL(7, s.heartbeatDays);
@@ -51,7 +51,7 @@ Settings sample() {
     Settings s;
     s.timeoutHours = 36;
     s.graceMinutes = 20;
-    s.mode = ActivityMode::Both;
+    s.motionSensor = true;
     s.callOnAlert = true;
     s.alertSound = true;
     s.heartbeatDays = 3;
@@ -69,7 +69,7 @@ void test_round_trip_with_cyrillic_names() {
     Settings loaded = loadSettings(storage);
     TEST_ASSERT_EQUAL(36, loaded.timeoutHours);
     TEST_ASSERT_EQUAL(20, loaded.graceMinutes);
-    TEST_ASSERT_TRUE(loaded.mode == ActivityMode::Both);
+    TEST_ASSERT_TRUE(loaded.motionSensor);
     TEST_ASSERT_TRUE(loaded.callOnAlert);
     TEST_ASSERT_TRUE(loaded.alertSound);
     TEST_ASSERT_EQUAL(3, loaded.heartbeatDays);

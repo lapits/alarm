@@ -87,13 +87,13 @@ void Device::onOkPress(Millis now) {
     p_.indicator.beep(Beep::Click);
     if (!settings_.configured()) return;
     touchedSinceBoot_ = true;
-    // Нажатие снимает паузу в любом режиме; активностью оно считается, только если кнопка — источник.
+    // Нажатие кнопки — всегда признак жизни: снимает паузу и засчитывается как активность.
     if (monitor_.resume(now)) persist(true);
-    if (settings_.mode != ActivityMode::Pir) registerActivity(now);
+    registerActivity(now);
 }
 
 void Device::onMotion(Millis now) {
-    if (!settings_.configured() || settings_.mode == ActivityMode::Button) return;
+    if (!settings_.configured() || !settings_.motionSensor) return;
     registerActivity(now);
 }
 
@@ -264,7 +264,7 @@ msg::StatusInfo Device::statusInfo() const {
     s.power.external = p_.power.externalPower();
     s.power.battery = p_.power.batteryPercent();
     s.signal = p_.gateway.signalPercent();
-    s.mode = settings_.mode;
+    s.motionSensor = settings_.motionSensor;
     return s;
 }
 

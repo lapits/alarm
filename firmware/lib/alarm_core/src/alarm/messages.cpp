@@ -17,18 +17,6 @@ std::string power(const PowerInfo& p) {
     return out;
 }
 
-std::string modeName(ActivityMode m) {
-    switch (m) {
-        case ActivityMode::Button:
-            return "кнопка";
-        case ActivityMode::Pir:
-            return "датчик движения";
-        case ActivityMode::Both:
-            return "кнопка и датчик движения";
-    }
-    return "";
-}
-
 std::string stateName(const StatusInfo& s) {
     switch (s.state) {
         case DeviceState::Unconfigured:
@@ -69,7 +57,7 @@ std::string contactLine(const Contact& c) {
 
 std::string help() {
     return "Команды: STATUS, OK, TEST, LIST, PAUSE 12h/3d, RESUME. Админ: TIMEOUT ч, GRACE мин, "
-           "MODE BUTTON/PIR/BOTH, ADD номер [ADMIN] [имя], DEL номер, CALL ON/OFF, SOUND ON/OFF, "
+           "MOTION ON/OFF, ADD номер [ADMIN] [имя], DEL номер, CALL ON/OFF, SOUND ON/OFF, "
            "HEARTBEAT дни/OFF, NAME имя";
 }
 
@@ -79,7 +67,7 @@ std::string status(const StatusInfo& s) {
     if (s.untilPreAlert) out += "До предтревоги: " + fmt::duration(ceilMinute(*s.untilPreAlert)) + ". ";
     out += "Питание: " + power(s.power) + ". ";
     out += "Сигнал: " + (s.signal >= 0 ? std::to_string(s.signal) + "%" : std::string("нет данных")) + ". ";
-    out += "Режим: " + modeName(s.mode) + ".";
+    out += std::string("Датчик движения: ") + (s.motionSensor ? "вкл." : "выкл.");
     return out;
 }
 
@@ -143,7 +131,7 @@ std::string notPaused() { return "Пауза не была включена, н�
 
 std::string timeoutSet(int hours) { return "Порог: " + std::to_string(hours) + " ч"; }
 std::string graceSet(int minutes) { return "Предтревога: " + std::to_string(minutes) + " мин"; }
-std::string modeSet(ActivityMode mode) { return "Режим: " + modeName(mode); }
+std::string motionSet(bool on) { return "Датчик движения: " + onOff(on) + ". Кнопка засчитывается всегда."; }
 
 std::string contactSaved(const Contact& c, bool added) {
     return std::string(added ? "Контакт добавлен: " : "Контакт обновлён: ") + contactLine(c);
@@ -175,7 +163,6 @@ std::string badGrace() {
            std::to_string(Settings::kMaxGraceMinutes) + " мин." + kHelpHint;
 }
 
-std::string badMode() { return std::string("Режим: BUTTON, PIR или BOTH.") + kHelpHint; }
 std::string badOnOff() { return std::string("Укажите ON или OFF.") + kHelpHint; }
 
 std::string badHeartbeat() {
