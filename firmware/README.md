@@ -1,114 +1,88 @@
-# Прошивка тревожной кнопки
+# Alert firmware and simulator
 
-Проект PlatformIO. Логика прибора отделена от железа и полностью проверяется тестами на ПК, без платы.
+The same C++17 alert logic runs on the ESP32-S3 board, in the desktop simulator and in native tests. Use the simulator to try a missed check-in without hardware. Use the USB bench to run that scenario on the actual processor.
 
-Для полученной **T-A7670E-S3-Standard** добавлен USB-макет **без SIM**: окружение `s3-bench` (по умолчанию). Пошаговый запуск и различия между эмуляцией и настоящей связью: [USB-макет](../docs/usb-bench.md). Старое окружение `esp32` относится к ESP32-WROVER и для полученной платы не подходит.
+| PlatformIO environment | Purpose |
+| --- | --- |
+| `s3-bench` (default) | USB bench on the LILYGO T-A7670E-S3-Standard. The board runs the alarm and stores settings. USB stands in for communications and peripherals. No SIM required. |
+| `sim` | Interactive simulator on a computer. Time advances on command. |
+| `native` | Automated tests with fake hardware interfaces. |
+| `esp32` | Earlier stub for ESP32-WROVER boards. It is incompatible with the ESP32-S3 board used here. |
 
-Теперь им можно управлять из двух окон Windows — [прибор и телефон](../desktop/README.md), запуск `desktop/start.cmd`. На плате установлена версия с JSON-протоколом GUI; старая текстовая консоль также поддерживается.
+For a board already running the bench firmware, launch `desktop/start.cmd` and follow the [desktop guide](../desktop/README.md), or open the [USB text console](../docs/usb-bench.md). Both use the same serial port. Close one before opening the other.
 
-## Структура
+## Run a scenario without a board
 
-```
-firmware/
-  platformio.ini        s3-bench (USB-макет), esp32 (старая заглушка), native (тесты), sim
-  lib/alarm_core/       логика прибора на чистом C++17, без Arduino
-    src/alarm/ports.h   порты: часы, хранилище, модем, входы, индикация, питание, консоль
-  lib/alarm_bench/      USB-эмуляция связи, кнопок и индикации поверх настоящего ядра
-  src/main.cpp          USB, NVS и цикл макета на ESP32-S3
-  test/support/         фейки портов для тестов
-  test/test_*/          наборы тестов (Unity)
-  sim/                  симулятор прибора на ПК и сценарии к нему
-  tools/                Docker-образ и скрипты для запуска pio и симулятора в Linux-контейнере
-```
-
-Модули ядра (`lib/alarm_core/src/alarm/`):
-
-| Модуль | Что делает |
-|---|---|
-| `device` | Прибор целиком: связывает всё остальное, `begin()` и `tick()` |
-| `monitor` | Таймер неактивности, предтревога, пауза |
-| `inputs` | Дребезг кнопок, удержание SOS, подтверждение движения |
-| `alerts`, `calls` | Рассылка тревоги, повторы, подтверждение, отбой, дозвон |
-| `health`, `indication` | Питание, аккумулятор, heartbeat; выбор шаблонов LED и зуммера |
-| `commands` | Разбор SMS-команд и команд консоли |
-| `settings`, `state` | Настройки и состояние в энергонезависимой памяти |
-| `outbox` | Очередь исходящих SMS с приоритетами и повторами |
-| `messages` | Все тексты, которые прибор отправляет (править здесь) |
-| `phone`, `text`, `format` | Номера, UTF-8, форматирование времени |
-
-Как устроено ядро и почему так, описано в `openspec/changes/add-inactivity-alert-prototype/design.md`. Справочник SMS-команд: `docs/sms-commands.md`.
-
-## Тесты на ПК
-
-### Вариант 1: Docker (работает при включённом Smart App Control)
-
-Smart App Control в Windows 11 блокирует неподписанные библиотеки компилятора MinGW, поэтому нативно тесты на такой машине не собираются. Docker обходит это: компилятор работает внутри Linux-контейнера.
-
-Из корня репозитория:
+From the repository root, start an interactive session or run the supplied example:
 
 ```powershell
-.\firmware\tools\docker-test.ps1                              # все тесты
-.\firmware\tools\docker-test.ps1 test -e native -f test_fakes # один набор
-.\firmware\tools\docker-test.ps1 run -e s3-bench              # сборка USB-макета
+.\firmware\tools\sim.ps1
+.\firmware\tools\sim.ps1 firmware\sim\scenarios\demo.txt
 ```
 
-При первом запуске скрипт соберёт образ `alarm-pio` (Python + PlatformIO + GCC). Кэш PlatformIO и сборочные файлы хранятся в томах Docker `alarm-pio-home` и `alarm-pio-ws`.
+This example adds a fictional administrator, waits through the default inactivity threshold and reminder, acknowledges the alert from the simulated phone and checks in on the device:
 
-### Вариант 2: напрямую (если Smart App Control выключен)
+```text
+con ADD +12025550123 ADMIN Alex
+wait 24h
+wait 15m
+sms +12025550123 OK
+ok
+```
 
-Нужны PlatformIO (`pip install platformio` или расширение PlatformIO IDE для VS Code) и компилятор C++ (MinGW-w64) в `PATH`. Из каталога `firmware/`:
+| Simulator command | Action |
+| --- | --- |
+| `ok` | Press the check-in button briefly. |
+| `sos [seconds]` | Hold SOS for the given duration. Default 3 seconds. |
+| `motion` | Generate one motion sensor pulse. |
+| `wait <duration>` | Advance the clock, for example `30s`, `10m`, `24h` or `7d`. |
+| `sms <number> <text>` | Deliver a simulated incoming SMS to the device. |
+| `con <command>` | Send a device console command. See the [command reference](../docs/sms-commands.md). |
+| `net on`, `net off`, `signal <0-100>` | Set network availability or signal strength. |
+| `power on`, `power off`, `battery <0-100>` | Set external power or battery level. |
+| `answer <number> on` or `off` | Set whether a contact answers a call. |
+| `reboot [duration]` | Restart the simulated device after an optional interval without power. |
+| `state`, `help`, `quit` | Show device state, list commands or exit. |
+
+A scenario file contains one command per line. Lines starting with `#` are comments. The simulator delivers messages immediately when its network is on. Use `net off` to exercise an outage. Cellular modem behavior requires a separate hardware test.
+
+## Run the native tests
+
+With Docker running, use PowerShell in the repository root:
 
 ```powershell
-pio test -e native
+.\firmware\tools\docker-test.ps1
+.\firmware\tools\docker-test.ps1 test -e native -f test_fakes
+.\firmware\tools\docker-test.ps1 run -e s3-bench
 ```
 
-## Симулятор на ПК
+These commands run all suites, run a single suite and build the bench firmware, respectively. The first run builds the `alarm-pio` image with Python, PlatformIO and GCC. Docker volumes `alarm-pio-home` and `alarm-pio-ws` store the PlatformIO cache and build files. The container also works on Windows systems where Smart App Control blocks unsigned MinGW libraries.
 
-Симулятор — это настоящее ядро прибора, у которого вместо железа клавиатура и экран. Им можно «нажимать» кнопки, слать прибору SMS, перематывать время и смотреть, какие SMS он отправит и что покажет светодиод. Время виртуальное: оно идёт только по командам, поэтому сутки ожидания проходят мгновенно.
+With PlatformIO and a C++ compiler such as MinGW-w64 available on `PATH`, run `pio test -e native` from `firmware/`. PlatformIO is available through `pip install platformio` or the PlatformIO IDE extension for VS Code.
 
-Из корня репозитория:
+## Build and flash the ESP32-S3 bench
+
+Before the first upload, back up the entire 16 MB factory flash and verify it against the board. See the [record of the first flash](../hardware/usb-bench-check.md). From `firmware/`:
 
 ```powershell
-.\firmware\tools\sim.ps1                                   # диалог
-.\firmware\tools\sim.ps1 firmware\sim\scenarios\demo.txt   # готовый сценарий
+pio run -e s3-bench
+pio run -e s3-bench -t upload --upload-port COM8
+pio device monitor -e s3-bench --port COM8
 ```
 
-Пример диалога:
+Use the COM port Windows assigned to your board. The console runs at 115200 baud. The bench build can run in Docker on Windows, with the Windows host handling the serial port. On an already flashed board, run `.\firmware\tools\board-console.ps1` from the repository root for the interactive console. This firmware exercises USB, NVS and the alarm on the chip. Its modem, buttons, motion input, LED, buzzer and power readings are simulated. Wi-Fi notifications are planned.
 
-```
-> con ADD +79001234567 ADMIN Саша
-> wait 24h
-> wait 15m
-> sms +79001234567 OK
-> ok
-```
+## Source layout
 
-| Команда | Что делает |
-|---|---|
-| `ok` | Короткое нажатие кнопки «Я в порядке» |
-| `sos [сек]` | Удержание кнопки SOS (по умолчанию 3 с) |
-| `motion` | Одно срабатывание датчика движения |
-| `wait <время>` | Перемотка времени: `30s`, `10m`, `24h`, `7d` |
-| `sms <номер> <текст>` | Входящая SMS на прибор |
-| `con <команда>` | Команда в USB-консоль прибора |
-| `net on\|off`, `signal <0-100>` | Сотовая сеть и уровень сигнала |
-| `power on\|off`, `battery <0-100>` | Сетевое питание и заряд аккумулятора |
-| `answer <номер> on\|off` | Будет ли контакт отвечать на звонок прибора |
-| `reboot [время]` | Перезапуск прибора; время — сколько он был выключен |
-| `state`, `help`, `quit` | Состояние прибора, справка, выход |
+| Location under `firmware/` | Contents |
+| --- | --- |
+| `lib/alarm_core/src/alarm/` | Hardware-independent C++17. `ports.h` defines interfaces for time, storage, modem, inputs, indicators, power and console. |
+| `lib/alarm_bench/` | USB simulation of messages, controls and indicators around the alert core. |
+| `src/main.cpp` | USB, NVS and the main loop on the ESP32-S3. |
+| `test/support/` and `test/test_*/` | Fake devices and Unity test suites. |
+| `sim/` | Interactive simulator and example scenarios. |
+| `tools/` | Docker build, test, simulator and serial console scripts. |
 
-Команды самого прибора (`ADD`, `STATUS`, `TIMEOUT` и другие) описаны в `docs/sms-commands.md`. Сценарий — текстовый файл с теми же командами по одной в строке, строки с `#` — комментарии.
+Within the core, `device` connects the modules through `begin()` and `tick()`. `monitor` tracks inactivity, reminders and pauses. `inputs` handles button debounce, SOS holds and motion confirmation. `alerts` and `calls` manage escalation, retries, acknowledgment and all-clear messages. `health` and `indication` handle power, battery, heartbeat, LED and buzzer patterns.
 
-Симулятор не заменяет тесты и не проверяет модем: SMS «отправляются» мгновенно, сбои модема изображаются только командой `net off`.
-
-## Сборка USB-макета для ESP32-S3
-
-Из каталога `firmware/`:
-
-```powershell
-pio run -e s3-bench                           # собрать
-pio run -e s3-bench -t upload --upload-port COM8 # загрузить после резервной копии flash
-pio device monitor -e s3-bench --port COM8    # USB-консоль, 115200 бод
-```
-
-Номер COM может измениться. На этой Windows-машине сборка выполняется в Docker, а доступ к COM — с Windows. Для готового макета удобнее `firmware/tools/board-console.ps1` из корня проекта. Реальные модем, кнопки, LED, зуммер, измерение питания и Wi-Fi пока не реализованы.
+`commands` parses SMS and console input. `settings` and `state` manage persistent data. `outbox` queues outgoing messages by priority. `messages` contains device message text. `phone`, `text` and `format` handle numbers, UTF-8 and time formatting.

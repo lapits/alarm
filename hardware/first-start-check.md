@@ -1,26 +1,20 @@
-# Первая проверка платы — 15 ноября 2026 года
+# First power-on and modem identification
 
-Пользователь подключил белую LTE-антенну и USB-кабель к компьютеру. SIM-карта и аккумулятор не установлены. Проверка выполнена на имеющейся заводской прошивке; новую прошивку не загружали и настройки модема не изменяли.
+**November 15, 2026.** The LILYGO board ran its factory firmware with the white LTE antenna connected and power from the computer over USB. The SIM slot and battery connector were empty. We left the modem settings as supplied.
 
-## Результаты
+| Check | Observation |
+| --- | --- |
+| USB connection | Windows assigned COM8 to Espressif USB Serial/JTAG (`VID_303A&PID_1001`). The port number can change on reconnect. |
+| Controller boot log | `ESP-ROM:esp32s3-20210327`, `Start Sketch` and `Modem responded at rate:115200` appeared in the log. |
+| Factory program | The serial terminal accepted AT commands at 115200 baud with CR+LF line endings. |
+| `AT` | `OK` confirmed communication with the modem. |
+| `AT+CGMM` | `A7670E-FASE` followed by `OK` confirmed the modem variant. |
+| `AT+CPIN?` | `+CME ERROR: SIM not inserted` matched the empty SIM slot. |
 
-| Проверка | Наблюдение |
-|---|---|
-| USB | Windows зарегистрировала COM8; устройство Espressif `VID_303A&PID_1001`, USB JTAG/Serial. Номер COM может измениться при следующем подключении |
-| Загрузка контроллера | В журнале видны `ESP-ROM:esp32s3-20210327`, `Start Sketch` и `Modem responded at rate:115200` |
-| Заводская программа | Выводит приглашение отправлять AT-команды через последовательный порт; скорость 115200 бод, окончания строк CR+LF |
-| `AT` | `OK` — модем отвечает |
-| `AT+CGMM` | `A7670E-FASE`, затем `OK` — нужная модификация подтверждена самим модемом |
-| `AT+CPIN?` | `+CME ERROR: SIM not inserted` — ожидаемо, поскольку SIM физически отсутствует |
+The initial log included a `USB_UART_CHIP_RESET` event and a second boot. All three diagnostics then returned the expected responses. The run did not measure long-term power stability. We closed COM8 after the test.
 
-Первое чтение журнала также содержало событие `USB_UART_CHIP_RESET` и повторный запуск программы. После этого все три диагностические команды получили ожидаемые ответы. Длительная стабильность питания пока не проверялась.
+## What followed
 
-COM8 после проверки закрыт. В файловой песочнице открыть порт не удалось; чтение и диагностические команды выполнены с разрешённым доступом вне песочницы.
+The SIM had worked in a phone. We left it out for the first USB bench run so we could exercise the alert logic and simulate buttons, indicators and messages on the computer. Cellular registration, SMS delivery and calls needed separate tests. A Wi-Fi notification channel was also under consideration.
 
-## Следующий шаг
-
-Пользователь подтвердил, что SIM работает в телефоне, и решил пока оставить плату без неё. Следующий шаг — USB-макет: ядро тревожной кнопки работает на ESP32-S3, а входящие и исходящие SMS, кнопки и индикация изображаются в консоли. Настоящие SMS, дозвон и регистрацию в сотовой сети проверяем позднее с SIM. Дополнительный канал через Wi-Fi также запланирован, сервис ещё не выбран.
-
-На момент этой проверки проектная прошивка была заглушкой. Профиль `esp32` рассчитан на прежний ESP32-WROVER: не загружать его в ESP32-S3. Для USB-макета используется отдельный профиль `s3-bench`; результаты его проверки записываются отдельно. Перед первой загрузкой нужно сохранить заводской AT-мост чтением всей flash.
-
-**Выполнено позднее в тот же день:** резервная копия flash сохранена и сверена, USB-макет загружен и проверен. Теперь на плате работает USB-макет, а не заводской AT-мост. Подробности: [проверка USB-макета](usb-bench-check.md).
+The project firmware was a stub at first power-on. The older `esp32` profile targets the ESP32-WROVER. For this ESP32-S3 board, we used `s3-bench`. Later that day we backed up and verified the entire factory flash, then installed the USB bench firmware. The [USB bench report](usb-bench-check.md) records the backup and the first test run.

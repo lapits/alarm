@@ -1,15 +1,15 @@
-# SMS-сервис для макета — 15 ноября 2026 года
+# SMS forwarding for the desktop bench
 
-Пользователь уточнил: для реального сервиса достаточно односторонней отправки на его номер из настроек. Поэтому первая интеграция выполнена с SMS.ru. Приём и ответы продолжают эмулироваться во втором окне локально.
+**November 15, 2026.** The desktop bench needed to forward outgoing alerts to one configured phone number. We chose SMS.ru for that one-way path. Incoming messages and acknowledgments still run locally in the simulated phone window. [Desktop setup](../desktop/README.md)
 
-## SMS.ru
+## Sending and delivery status
 
-Документация подтверждает отправку HTTPS-запросом, JSON-ответ с отдельным результатом для каждого номера, API-ключ `api_id` и режим `test=1` без отправки и списания баланса. Код 100 означает принятие на отправку, а не получение телефоном. Приложение использует HTTPS POST, проверяет результат конкретного получателя и не повторяет запрос при неопределённом исходе. [Отправка SMS](https://sms.ru/api/send).
+SMS.ru accepts an HTTPS request with an `api_id` and returns a JSON result for each recipient. The desktop app uses POST and checks the result for the specified number. Status `100` means the provider accepted the message for sending. It does not confirm delivery to the handset. The `test=1` option checks the request without sending or charging. The app avoids retries when the result is uncertain because the provider might already have accepted the message. [Send API](https://sms.ru/api/send)
 
-Описанный callback сообщает статусы исходящих SMS. В просмотренном перечне API получение ответных текстов от абонентов не подтверждено; callback статусов не следует считать входящим SMS. Для выбранной пользователем односторонней схемы это не препятствие. [Callback](https://sms.ru/api/callback_add), [перечень API](https://sms.ru/api).
+The provider documents a callback for the status of an outgoing message. The API material reviewed for this integration did not establish support for receiving a subscriber’s text reply through that callback. [Status callback](https://sms.ru/api/callback_add) · [API index](https://sms.ru/api)
 
-Реальную отправку и доставку ещё не проверяли: пользователь не предоставлял приложению свой ключ и номер. Регистрация, договор/настройки отправителя и оплата выполняются пользователем по условиям его аккаунта. Цену фиксированной не считаем: она зависит от маршрута, типа сообщения и числа сегментов.
+The bench tests used mock responses. Live submission and delivery through this provider still need a test with an account, sender settings and balance. Charges depend on the route, message type and number of SMS segments.
 
-## Если позже понадобится двусторонний обмен
+## If two-way messaging is needed
 
-SMSC описывает приём SMS от абонентов на общий номер с префиксом либо на выделенный номер, а также выдачу входящих по API. Это кандидат для отдельного этапа, не выбранный провайдер макета. При этом у входящих номеров есть ограничения на приём из интернет-сервисов; схема «две программы отправляют друг другу через два виртуальных номера» не должна считаться автоматически доступной. [Приём SMS](https://smsc.ru/receive/), [получение входящих через API](https://smsc.ru/api/http/get_data/inbox/).
+SMSC documented two ways to receive a subscriber’s text: a shared number with a prefix or a dedicated number. Incoming messages can be fetched through its API. This was an option for a later phase. Some receiving numbers restrict traffic from internet services, so two virtual numbers exchanging messages would need a separate compatibility check. [Receiving SMS](https://smsc.ru/receive/) · [Inbox API](https://smsc.ru/api/http/get_data/inbox/)
