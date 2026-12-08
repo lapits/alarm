@@ -1,0 +1,17 @@
+Edit the supplied real hardware photographs into a precise beginner instruction picture IN RUSSIAN. This is photo annotation/compositing, NOT a new illustration of the electronics.
+
+INPUT 1 is the edit target: user's vertical photograph of an actual LILYGO board, original dimensions about 721x1280. Preserve the actual board photograph, orientation (ESP32 module at top, A7670E modem at bottom), all original connectors and components. Do not invent, move, replace, duplicate, redraw or remove board components. Place the complete board photo prominently on the left of a larger clean canvas; use right margin for labels and small reference insets.
+INPUT 2 is a supporting inset: user's long WHITE LTE antenna with WHITE cable. Show it recognizable in an inset, label "1. Белая LTE-антенна".
+INPUT 3 is a supporting inset: user's square GREEN GPS antenna with black cable. Show a small inset labelled "GPS-антенна: пока отложить".
+
+Crucial exact board targets in coordinates OF ORIGINAL INPUT 1:
+A) LTE antenna socket: tiny gold coax connector at x=348,y=1194 (near bottom center of photo, below the large A7670E metal module, BETWEEN the two bottom yellow mounting holes). Original PCB text LTE is immediately above it. Highlight with thin ORANGE ring, no covering socket; an orange arrow must terminate exactly here. Russian label "1. Штекер белой антенны → LTE".
+B) ESP-USB socket: the UPPER of two metal USB-C receptacles along RIGHT side of board, centered x=476,y=626, bounding box x=430..522,y=574..675. Highlight with thin BLUE outline, leave socket visible; blue arrow terminates here. Russian label "2. USB-C кабеля → ESP-USB" and smaller line "Другой конец USB-A — в компьютер".
+DO NOT point blue arrow to lower USB port at x=480,y=745. DO NOT point orange arrow to GNSS socket at x=484,y=847. These two are unused. A small neutral label "Нижний USB пока не используем" can go near the lower USB without any arrow.
+
+Title "Первое подключение — на твоей плате".
+Short bottom instructions exactly:
+"Сначала подключи LTE-антенну при отключённом питании."
+"Затем подключи верхний USB к компьютеру."
+"Штекер антенны ставь ровно сверху. Если не садится — не дави."
+Keep text large and easily readable, arrows unambiguous and thin enough not to hide electronics. Orange corresponds to antenna step 1, blue corresponds to USB step 2. White/very pale gray margins, black readable text, no decorative flourishes. All original image geometry must stay faithful. Do not depict cables plugged into the board; annotate empty ports only. Portrait or nearly square high-resolution final image, board large enough to identify exact targets.

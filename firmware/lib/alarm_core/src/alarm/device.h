@@ -50,6 +50,8 @@ public:
     DeviceState state() const;
     MonitorPhase monitorPhase() const { return monitor_.phase(); }
     const Alerts& alerts() const { return alerts_; }
+    msg::StatusInfo snapshot() const { return statusInfo(); }
+    Millis preAlertRemaining() const { return monitor_.untilAlarm(p_.clock.monoMs()); }
 
 private:
     // CommandHost
