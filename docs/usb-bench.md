@@ -1,77 +1,61 @@
-# Проверка платы без SIM
+# Test the board over USB
 
-USB-макет запускает настоящую логику тревожной кнопки на ESP32-S3. Компьютер показывает сообщения и позволяет изображать нажатия. Вставлять SIM, покупать аккумулятор или подключать внешние кнопки для этой проверки не нужно.
+Run the alert logic on the ESP32-S3 and use a computer to press buttons, generate motion and read outgoing messages. This setup needs no SIM card, battery or external buttons. It uses the USB console for alerts.
 
-## Подключение и консоль
+## Connect and open the console
 
-1. Подключить кабель от компьютера к **ESP-USB** — верхнему из двух USB-разъёмов, если держать плату ESP32 сверху, модемом снизу, как на [фотографии подключения](../hardware/first-connection-annotated.png).
-2. После загрузки USB-макета открыть PowerShell в `K:\WrkPrj\alarm` и выполнить:
+1. Locate the connector marked **ESP-USB**. With the ESP32 above the modem and the two USB ports facing right, ESP-USB is the upper port. Connect that port to the computer with a USB data cable. [Photo of the board and antenna](../site/assets/bench-board.webp)
+2. A board still running factory firmware needs the `s3-bench` image. Before the first upload, read and verify all 16 MB of factory flash. Build with `.\firmware\tools\docker-test.ps1 run -e s3-bench` from the repository root. See the [firmware guide](../firmware/README.md) for upload instructions. The older `esp32` image targets a different processor.
+3. On a board running the bench firmware, open PowerShell in the repository root and start the console:
 
    ```powershell
    .\firmware\tools\board-console.ps1
    ```
 
-3. Вводить команды по одной и нажимать Enter. `help` показывает справку, `state` — состояние, `quit` закрывает консоль. Если Windows назначила другой порт: `board-console.ps1 -Port COM9`.
+The script defaults to COM8. If Windows assigned COM9, for example, use `.\firmware\tools\board-console.ps1 -Port COM9`. Enter one command per line. Type `help` for commands, `state` for current status and `quit` to close the console.
 
-Первый запуск после заводской программы требует прошивки `s3-bench`. Сборка: `firmware/tools/docker-test.ps1 run -e s3-bench`. Перед прошивкой сохраняется вся flash, 16 МБ. Прежний профиль `esp32` использовать нельзя.
-
-## Первый опыт: SOS и ответ
+## Raise SOS and acknowledge it
 
 ```text
-con ADD +70000000001 ADMIN Тест
+con ADD +70000000001 ADMIN Test
 con TEST
 sos
 ```
 
-После `sos` подождать 4 секунды. В консоли появится `ТРЕВОГА: SOS` и текст исходящей SMS с пометкой **ЭМУЛЯЦИЯ**. Номер условный, настоящий номер телефона не требуется. Теперь изобразить ответ контакта:
+Wait four seconds after `sos`. The console reports an SOS alert and marks the outgoing text as simulated. The number in this example is fictional. Now reply as that contact:
 
 ```text
 sms +70000000001 OK
 state
 ```
 
-Ожидается возврат к наблюдению. Нажатие `ok` и SMS `OK` различаются: виртуальная кнопка подтверждает активность владельца, а SMS подтверждает, что контакт принял тревогу. Кнопка `ok` сама по себе SOS не отменяет.
+The device should return to monitoring. The console command `ok` simulates the resident pressing the check-in button. The SMS text `OK` tells the device that a trusted contact has acknowledged the alert. SOS requires the contact’s acknowledgment.
 
-## Второй опыт: сутки без активности
+## Trigger a missed check-in
 
-```text
-ok
-```
+1. Type `ok` and wait one real second.
+2. Enter `wait 24h`. Wait for the console to finish advancing time. With default settings, the board starts its local reminder.
+3. To cancel the reminder, press `ok`. To see the escalation instead, enter `wait 15m` and wait for it to finish. The board raises an inactivity alert and prints the simulated text. Press `ok` to record activity and clear that alert.
 
-Подождать секунду, затем:
+Bench time also advances between commands. During a time jump you can use `state`, `help` or `stop`. Finish the jump before holding a virtual button. All notifications in this console stay on the bench.
 
-```text
-wait 24h
-```
+## Other checks
 
-Дождаться строки `[ВРЕМЯ] Готово`. Будет предтревога. Команда `ok` отменяет её. Для проверки настоящего перехода ядра в тревогу вместо отмены ввести:
+| Command | Expected result |
+| --- | --- |
+| `net off` followed by `con TEST` | The simulated message waits in the queue. |
+| `net on` | Queued messages appear in the console. |
+| `sms +70000000002 STATUS` | A sender outside the contact list gets no response. |
+| `con CALL ON` and then `answer` during an alert call | The first command enables simulated calls. The second answers the current one. |
+| `con MOTION ON` followed by two `motion` pulses three seconds apart | The board records confirmed movement as activity. |
+| `con HELP` | Lists device commands. See the [SMS command reference](sms-commands.md). |
 
-```text
-wait 15m
-```
+## What runs on the board
 
-После строки «Готово» появится тревога неактивности и эмулированная SMS. Команда `ok` засчитает активность и снимет эту тревогу.
+The processor, USB connection, alarm logic and NVS storage for settings and contacts are real. This firmware simulates the cellular network, SMS, calls, buttons, motion sensor, LED and buzzer. It assumes USB power and does not measure battery charge or signal quality.
 
-Время идёт и без команд. `wait` добавляет виртуальное время порциями; во время перемотки доступны `state`, `help` и `stop`. Нельзя одновременно перематывать время и держать виртуальную кнопку. Не оставлять макет с тестовыми настройками как работающую систему оповещения: он никому не передаёт тревоги.
+The bench has no wall clock. Settings and an active alert survive a restart, but the normal inactivity timer starts again. This test does not cover elapsed time without power or restoring a pause. The `alarm-bench` NVS namespace keeps bench settings separate.
 
-## Остальные проверки
+The `SmsGateway` interface allows a future A7670E driver to replace the USB message transport. A Wi-Fi path would need its own recipient or service. Sending SMS over the internet requires a gateway account. The [desktop app](../desktop/README.md) has optional one-way forwarding through the PC.
 
-| Команда | Результат |
-|---|---|
-| `net off`, затем `con TEST` | SMS остаётся в очереди эмулятора |
-| `net on` | Очередь отправляется в консоль |
-| `sms +70000000002 STATUS` | Незнакомый отправитель игнорируется |
-| `con CALL ON` | Включает эмуляцию дозвона при тревоге |
-| `answer` | Изображает ответ на текущий эмулированный звонок |
-| `con MOTION ON`, затем два `motion` с интервалом 3 с | Подтверждённое движение считается активностью |
-| `con HELP` | Команды самого прибора; подробности в [справочнике SMS](sms-commands.md) |
-
-## Что проверяется
-
-На плате реально работают процессор, USB, ядро тревог и сохранение контактов/настроек в NVS. SMS, звонки, сеть, кнопки, датчик, LED и зуммер эмулируются. Наличие USB-питания предполагается, заряд и сигнал не измеряются.
-
-В макете нет источника календарного времени. После перезапуска сохраняются настройки и активная тревога, но отсчёт обычного ожидания начинается заново; время без питания и восстановление паузы здесь не проверяются. Namespace NVS `alarm-bench` отделяет тестовые настройки от будущей рабочей прошивки.
-
-Для следующего этапа сохраняется интерфейс `SmsGateway`: вместо USB-эмулятора подключится драйвер A7670E. Уведомления через Wi-Fi требуют отдельного транспорта и выбранного получателя/сервиса. SMS через интернет — это обращение к SMS-шлюзу с его учётными данными; сама по себе сеть Wi-Fi SMS не отправляет. Такой сервис в макете пока не подключён.
-
-Профиль платы взят из [официального репозитория LilyGO](https://github.com/Xinyuan-LilyGO/LilyGo-Modem-Series/blob/main/boards/esp32-s3-wroom-1-n16r2.json): 16 МБ flash, 2 МБ QSPI PSRAM, аппаратный USB Serial/JTAG. Фактический чип и объём flash дополнительно проверяются `esptool flash_id` перед загрузкой.
+The [LILYGO board profile](https://github.com/Xinyuan-LilyGO/LilyGo-Modem-Series/blob/main/boards/esp32-s3-wroom-1-n16r2.json) specifies 16 MB of flash, 2 MB of QSPI PSRAM and hardware USB Serial/JTAG. Check the actual board with `esptool flash_id` before flashing.

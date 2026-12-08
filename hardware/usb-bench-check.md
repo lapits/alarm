@@ -1,39 +1,41 @@
-# USB-макет без SIM — проверка 15 ноября 2026 года
+# USB bench test without a SIM
 
-На полученную LILYGO T-A7670E-S3-Standard загружена прошивка `s3-bench`. SIM, аккумулятор и внешняя периферия отсутствуют. USB — COM8. LTE-антенна подключена; модем в этой прошивке не используется.
+**November 15, 2026.** We installed the `s3-bench` firmware on a LILYGO T-A7670E-S3-Standard connected to COM8. The LTE antenna was attached. The test used USB power and no SIM, battery or external peripherals. The cellular modem was idle.
 
-## Резервная копия
+## Factory backup
 
-До загрузки прочитана **вся flash, 16 777 216 байт**, в `hardware/backups/factory-s3-2026-11-15.bin`. Затем `esptool verify_flash` подтвердил совпадение с платой: `verify OK (digest matched)`. SHA-256 копии:
+Before flashing the board, we read all **16,777,216 bytes** into `hardware/backups/factory-s3-2026-11-15.bin`. The result from `esptool verify_flash` was `verify OK (digest matched)`. The backup and its checksum are stored locally for restoring the factory AT bridge and are excluded from Git.
+
+Factory flash SHA-256:
 
 ```text
 C616FD7B0ABACDB78245005DB90F91CB6E56DE39D03D33A7009C598C375EC085
 ```
 
-Копия и файл `.sha256` лежат локально и исключены из Git. Сохранять их для возможности вернуть заводской AT-мост. Проверка чипа подтвердила ESP32-S3 rev. 0.2, 16 МБ flash, встроенную PSRAM 2 МБ; Secure Boot и Flash Encryption выключены.
+The board reported an ESP32-S3 rev. 0.2 with 16 MB of flash and 2 MB of integrated PSRAM. Secure Boot and Flash Encryption were disabled.
 
-## Сборка и тесты
+## Build and installation
 
-- `docker-test.ps1 test -e native`: **137 из 137 тестов** прошли, 17 наборов, включая 7 новых проверок USB-макета.
-- `docker-test.ps1 run -e s3-bench`: успешно. PlatformIO espressif32 7.1.3, Arduino ESP32 2.0.17. Статическая RAM — 19 848 байт, размер программы по отчёту сборки — 340 869 байт.
-- SHA-256 загруженного `firmware.bin`: `6508CE3EAB5F4BB9D58FF5E80637F93A4867CBEA66D53F92555660EF60D79244`.
-- Образы выгружены из Docker в `firmware/.pio/s3-bench-export/`. Через esptool 4.11.0 записаны загрузчик `0x0`, таблица разделов `0x8000`, boot_app0 `0xe000`, приложение `0x10000`; контрольные суммы записи подтверждены.
+- `docker-test.ps1 test -e native` passed **137 of 137 tests** across 17 suites, including seven new USB bench checks.
+- `docker-test.ps1 run -e s3-bench` succeeded with PlatformIO Espressif32 7.1.3 and Arduino ESP32 2.0.17. The build used 19,848 bytes of static RAM and reported a program size of 340,869 bytes.
+- The installed `firmware.bin` had SHA-256 `6508CE3EAB5F4BB9D58FF5E80637F93A4867CBEA66D53F92555660EF60D79244`.
+- We exported the images from Docker to `firmware/.pio/s3-bench-export/`. Using esptool 4.11.0, we wrote the bootloader at `0x0`, partition table at `0x8000`, boot_app0 at `0xe000` and application at `0x10000`. Write verification passed.
 
-## Проверено на самой плате
+## Results on the board
 
-| Сценарий | Результат |
-|---|---|
-| Команды `state`, добавление тестового администратора, `con TEST` | Прибор отвечает; тестовая SMS выводится с пометкой «ЭМУЛЯЦИЯ» |
-| `sos`, затем `sms +70000000001 OK` | SOS возникает, подтверждение возвращает наблюдение |
-| Ответ с неизвестного номера | Игнорируется; SOS остаётся активным |
-| `net off`, `con TEST`, `net on` | При отключённой виртуальной сети отправки нет; после восстановления сообщение появляется |
-| `wait 24h`, затем `ok` | Предтревога начинается и отменяется нажатием |
-| `wait 24h`, `wait 15m`, затем `ok` | Возникает тревога неактивности; нажатие снимает её |
-| `con CALL ON`, SOS, `answer`, SMS `OK` | Эмуляция звонка, ответа и подтверждения работает |
-| Аппаратный перезапуск через RTS, затем `con LIST` и `state` | Тестовый контакт сохранился в NVS; прибор вернулся к наблюдению |
+| Scenario | Observed result |
+| --- | --- |
+| Read `state`, add a test administrator and run `con TEST` | The board responded and printed a clearly marked simulated text message. |
+| Trigger `sos` and send `sms +70000000001 OK` | SOS raised an alert. The contact’s acknowledgment returned the device to monitoring. |
+| Send a reply from an unknown number | The board ignored the reply. SOS stayed active. |
+| Run `net off`, `con TEST` and `net on` | The message stayed queued while offline and appeared when the simulated network returned. |
+| Advance by `wait 24h`, then press `ok` | The reminder started. Checking in canceled it. |
+| Advance by `wait 24h` and `wait 15m`, then press `ok` | The inactivity alert started. Checking in cleared it. |
+| Run `con CALL ON`, trigger SOS, use `answer` and send SMS `OK` | The simulated call, answer and acknowledgment worked. |
+| Restart the board via RTS and run `con LIST` and `state` | The test contact survived the restart in NVS. Monitoring resumed. |
 
-После проверки дозвон выключен, датчик движения выключен, тревога снята. В NVS оставлен один условный администратор `+70000000001`, имя «Тест», для повторения примеров. COM8 закрыт и доступен для [USB-консоли](../docs/usb-bench.md).
+At the end of the run, calls and motion sensing were disabled and the alert was clear. One fictional administrator, `+70000000001`, remained in NVS for repeating the examples. COM8 was closed and available for the [USB console](../docs/usb-bench.md).
 
-## Границы проверки
+## Scope
 
-Это эмуляция связи и периферии на настоящем процессоре. Реальные SMS, звонки, Wi-Fi, кнопки, датчик, LED, зуммер, заряд аккумулятора и автономность не проверялись. Полное обесточивание и длительный прогон не выполнялись. После перезапуска без источника календарного времени отсчёт ожидания начинается заново. Заводская программа больше не выполняется; её полная копия сохранена.
+The processor ran the actual alert logic. The test simulated communications and peripherals. It did not exercise cellular SMS or calls, Wi-Fi, physical buttons, the motion sensor, LEDs, the buzzer, battery charging or battery life. The run did not include a full power cut or a long-duration soak. Without a wall clock, the normal inactivity timer starts again after a reboot. The verified backup preserves the factory program.
