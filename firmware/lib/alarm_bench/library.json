@@ -1,0 +1,8 @@
+{
+  "name": "alarm_bench",
+  "version": "0.1.0",
+  "description": "USB-макет без SIM: эмуляция портов поверх настоящего ядра прибора",
+  "dependencies": {"alarm_core": "*"},
+  "frameworks": "*",
+  "platforms": "*"
+}
