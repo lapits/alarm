@@ -1,48 +1,48 @@
-# SMS-команды тревожной кнопки
+# SMS command reference
 
-Команды отправляются обычной SMS на номер SIM-карты прибора. Регистр букв не важен: `status`, `Status` и `STATUS` равнозначны. На каждую выполненную команду прибор отвечает подтверждением. На ошибку отвечает её описанием и подсказкой `HELP`.
+These are the commands understood by the alert firmware. On the USB bench, send them through the console or the simulated phone. On a device with working cellular delivery, the same commands are intended for the device’s SIM number. Commands are case-insensitive. A successful command returns a confirmation. An invalid command returns an explanation and a hint to use `HELP`.
 
-Прибор принимает команды только с номеров из своего списка контактов (не больше 5). SMS с других номеров игнорируются без ответа. Команды, меняющие настройки, доступны только контактам с ролью **админ**.
+The device accepts SMS commands from up to five saved contacts. It silently ignores unknown senders. Only contacts with the **administrator** role can change settings.
 
-## Команды для всех контактов
+## Commands for all contacts
 
-| Команда | Что делает | Пример |
-|---|---|---|
-| `HELP` | Краткий список команд | `HELP` |
-| `STATUS` | Состояние прибора: последняя активность, сколько осталось до предтревоги, питание и заряд, сигнал сети, датчик движения, пауза | `STATUS` |
-| `OK` | Подтвердить активную тревогу. Можно писать кириллицей: `ОК`, `ок` | `OK` |
-| `TEST` | Тестовое SMS всем контактам с пометкой «ТЕСТ» (без дозвона) | `TEST` |
-| `PAUSE` | Пауза наблюдения на N часов (`h`) или суток (`d`), от 1 часа до 30 суток. Пока идёт пауза, прибор не ждёт активности; кнопка SOS работает | `PAUSE 3d`, `PAUSE 12h` |
-| `RESUME` | Снять паузу раньше срока. Ещё паузу снимает нажатие кнопки «Я в порядке» | `RESUME` |
-| `LIST` | Список контактов: номер, имя, роль | `LIST` |
+| Command | What it does | Example |
+| --- | --- | --- |
+| `HELP` | Lists available commands. | `HELP` |
+| `STATUS` | Reports last activity, time until the reminder, power, battery, network signal, motion setting and pause state. | `STATUS` |
+| `OK` | Acknowledges an active alert. The equivalent Cyrillic spelling is also accepted. | `OK` |
+| `TEST` | Sends a test message to all contacts without placing a call. | `TEST` |
+| `PAUSE` | Pauses activity monitoring for one hour to 30 days. Use `h` for hours or `d` for days. SOS remains available. | `PAUSE 3d`, `PAUSE 12h` |
+| `RESUME` | Ends a pause early. Pressing the “I’m OK” button also ends it. | `RESUME` |
+| `LIST` | Lists the number, name and role of each contact. | `LIST` |
 
-## Команды для администраторов
+## Administrator commands
 
-| Команда | Что делает | Пример |
-|---|---|---|
-| `TIMEOUT` | Порог неактивности в часах, от 1 до 168 (по умолчанию 24) | `TIMEOUT 36` |
-| `GRACE` | Льготный период предтревоги в минутах, от 1 до 120 (по умолчанию 15) | `GRACE 20` |
-| `MOTION` | Датчик движения как дополнительный признак активности: `ON` или `OFF` (по умолчанию выключен). Нажатие кнопки «Я в порядке» засчитывается всегда | `MOTION ON` |
-| `ADD` | Добавить контакт или обновить существующий: `ADD номер [ADMIN] [имя]` | `ADD +79001234567 ADMIN Саша` |
-| `DEL` | Удалить контакт. Последнего администратора удалить нельзя | `DEL +79001234567` |
-| `CALL` | Дозвон при тревоге: `ON` или `OFF` (по умолчанию выключен) | `CALL ON` |
-| `SOUND` | Звуковой сигнал после рассылки тревоги: `ON` или `OFF` (по умолчанию выключен) | `SOUND ON` |
-| `HEARTBEAT` | Контрольное сообщение «прибор работает» раз в N суток (1–30) или `OFF` | `HEARTBEAT 7` |
-| `NAME` | Имя прибора в сообщениях, до 20 символов (по умолчанию «Тревожная кнопка») | `NAME Бабушка Маша` |
+| Command | What it does | Example |
+| --- | --- | --- |
+| `TIMEOUT` | Sets the inactivity threshold in hours, from 1 to 168. Default 24. | `TIMEOUT 36` |
+| `GRACE` | Sets the reminder period in minutes, from 1 to 120. Default 15. | `GRACE 20` |
+| `MOTION` | Enables or disables the optional motion input. It starts disabled. A check-in button press always counts. | `MOTION ON` |
+| `ADD` | Adds or updates a contact. Syntax is `ADD number [ADMIN] [name]`. | `ADD +12025550123 ADMIN Alex` |
+| `DEL` | Removes a contact. The last administrator must be retained. | `DEL +12025550124` |
+| `CALL` | Enables or disables voice calls during an alert. Default off. | `CALL ON` |
+| `SOUND` | Enables or disables the sound after an alert is sent. Default off. | `SOUND ON` |
+| `HEARTBEAT` | Sends a device health message every 1 to 30 days, or disables it with `OFF`. | `HEARTBEAT 7` |
+| `NAME` | Sets the device name used in messages, up to 20 characters. The factory default means “Alarm button.” | `NAME Home` |
 
-## Номера и имена
+## Contact numbers and names
 
-- Номер пишется в международном формате, без пробелов: `+79001234567`, `+4915112345678`. Российский номер можно писать через восьмёрку: `89001234567`.
-- Имя контакта необязательно: до 20 символов, буквы (кириллица или латиница), цифры и пробелы. Если имя задано, прибор называет контакт по имени, например «тревога принята контактом Саша».
-- `ADD` с номером, который уже есть в списке, не создаёт дубль. Он меняет роль (есть `ADMIN` или нет) и имя (если имя указано, иначе прежнее остаётся). Лишить роли последнего администратора нельзя.
+Use an international phone number without spaces, such as `+12025550123`. The firmware also normalizes an 11-digit number beginning with `8` to the `+7` format. A contact name is optional and may contain up to 20 Latin or Cyrillic letters, digits and spaces. When a name is available, the acknowledgment identifies the contact by name.
 
-## Первичная настройка
+Running `ADD` again for an existing number updates its role and, if supplied, its name. Omitting the name preserves the existing name. The last administrator cannot be demoted.
 
-Новый прибор не принимает SMS-команды, пока нет администратора. Первого администратора добавляют через USB-консоль (115200 бод), там работают те же команды:
+## First-time setup
 
-```
-ADD +79001234567 ADMIN Саша
-ADD +79007654321 Петя
-NAME Бабушка Маша
+Use the USB console at 115200 baud to add the first administrator. A new device accepts commands from the console before it has any trusted SMS senders.
+
+```text
+ADD +12025550123 ADMIN Alex
+ADD +12025550124 Sam
+NAME Home
 TEST
 ```
