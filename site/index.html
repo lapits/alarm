@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fbf9f2">
+  <title>I’m OK — A home check-in device</title>
+  <meta name="description" content="A home check-in device for people who live alone. Explore the working prototype, possible versions, and ways to support the first home pilot.">
+  <link rel="canonical" href="https://lapits.github.io/alarm/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="I’m OK">
+  <meta property="og:title" content="I’m OK — A home check-in device">
+  <meta property="og:description" content="If you live alone, who knows when to check on you? See how the prototype works and help take it to its first home trial.">
+  <meta property="og:url" content="https://lapits.github.io/alarm/">
+  <meta property="og:image" content="https://lapits.github.io/alarm/assets/home-unit.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="800">
+  <meta property="og:image:alt" content="Design concept for the I’m OK home unit with two large check-in and SOS buttons.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="assets/mark.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead wrap">
+    <a class="wordmark" href="#main"><img src="assets/mark.png" width="32" height="32" alt="">I’m OK</a>
+    <nav aria-label="Main navigation">
+      <a href="#versions">Versions</a>
+      <a href="#bench-tests">Bench tests</a>
+      <a class="button" href="#support">Support the pilot</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero wrap" aria-labelledby="headline">
+      <div class="hero-copy">
+        <p class="eyebrow">Home check-in device</p>
+        <h1 id="headline">If you live alone,<br>who knows when<br>to check on you?</h1>
+        <p class="lead">A button press or movement at home can restart a timer. If the usual activity stops, the device is designed to alert someone you trust.</p>
+      </div>
+      <figure class="hero-photo">
+        <img src="assets/home-unit.jpg" srcset="assets/home-unit-small.jpg 630w, assets/home-unit.jpg 1200w" sizes="(max-width: 700px) 100vw, (max-width: 1240px) 48vw, 570px" width="1200" height="800" alt="An ivory tabletop device with two large buttons: a green I’m OK button and a red SOS button." fetchpriority="high">
+        <figcaption>Design concept</figcaption>
+      </figure>
+      <div class="actions hero-actions">
+        <a class="button" href="mailto:lapits@gmail.com?subject=Home%20pilot">Discuss a pilot</a>
+        <a href="#bench-tests">See the test results</a>
+      </div>
+    </section>
+
+    <section class="wrap how" aria-labelledby="how-title">
+      <h2 id="how-title">When does it send a text?</h2>
+      <ol class="steps three-columns">
+        <li><h3>Check in</h3><p>Press “I’m OK” or move past the optional sensor. Either restarts the timer.</p></li>
+        <li><h3>24 hours without activity</h3><p>The device beeps at home. A check-in during the reminder cancels the alert.</p></li>
+        <li><h3>15 minutes after the reminder</h3><p>If there is still no activity, the device texts the people you chose.</p></li>
+      </ol>
+      <div class="sos-note"><strong>Hold SOS for 2 seconds to send an alert immediately.</strong><span>Both time intervals are adjustable.</span></div>
+    </section>
+
+    <section class="dark numbers" aria-labelledby="numbers-title">
+      <div class="wrap">
+        <h2 id="numbers-title">Living alone in numbers</h2>
+        <div class="three-columns stats">
+          <div><p class="number">76.1m</p><h3>European Union</h3><p>One-adult households without children in 2025.</p><a href="https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Household_composition_statistics">Eurostat</a></div>
+          <div><p class="number">8.6m</p><h3>United Kingdom</h3><p>People living alone in 2025. Nearly half were aged 65 or older.</p><a href="https://www.ons.gov.uk/peoplepopulationandcommunity/birthsdeathsandmarriages/families/bulletins/familiesandhouseholds/2025">UK Office for National Statistics</a></div>
+          <div><p class="number">22,222</p><h3>Japan, police records for 2025</h3><p>Found at least eight days after death, out of 76,941 people who lived alone and died at home.</p><a href="https://www.npa.go.jp/publications/statistics/shitai/hitorigurashi/R7nennreikaisoubetu.pdf">Japan National Police Agency</a></div>
+        </div>
+        <p class="data-note">Japan’s police records measure time to discovery. How many might have survived with earlier help remains unknown.</p>
+      </div>
+    </section>
+
+    <section class="wrap section" id="versions" aria-labelledby="versions-title">
+      <p class="eyebrow">Possible versions</p>
+      <h2 id="versions-title">Which version fits your day?</h2>
+      <p class="section-intro">The first trial would test the home unit. Three designs are worth exploring with the people who would use them.</p>
+      <div class="three-columns variants">
+        <div><span class="variant-icon single" aria-hidden="true"></span><h3>One-button unit</h3><p>A single, easy-to-find button for someone who prefers to check in by hand.</p></div>
+        <div><span class="variant-icon home" aria-hidden="true"></span><h3>Home unit with motion</h3><p>A green check-in button, a separate SOS button and an optional room sensor for everyday movement.</p></div>
+        <div><span class="variant-icon wearable" aria-hidden="true"></span><h3>Wearable</h3><p>A wrist or pendant button for someone who wants to be able to reach SOS away from the table.</p></div>
+      </div>
+      <p class="ruled-note">SMS is the first delivery channel to test. Later versions could use Wi-Fi for app notifications and let families manage contacts and timing from a smartphone.</p>
+    </section>
+
+    <section class="wrap section" id="bench-tests" aria-labelledby="bench-title">
+      <p class="eyebrow">Bench test <span>/</span> <time datetime="2026-11-15">15 Nov 2026</time></p>
+      <h2 id="bench-title">What happens after an alert?</h2>
+      <p class="section-intro">The alert logic runs on real hardware. In the bench test, a computer stands in for the buttons, the motion sensor and the recipient’s phone.</p>
+      <p>We use coding agents powered by several AI models to write the firmware and desktop app.</p>
+      <dl class="bench-log">
+        <div><dt>Hold SOS</dt><dd>An alert appears on the simulated phone.</dd></div>
+        <div><dt>Reply OK from a trusted number</dt><dd>Repeat SOS alerts stop.</dd></div>
+        <div><dt>Cut and restore the simulated network</dt><dd>Queued messages are sent when service returns.</dd></div>
+      </dl>
+      <p class="test-count"><strong>140</strong> automated firmware and bench tests passed in the November test run.</p>
+      <div class="actions"><a href="https://github.com/lapits/alarm/blob/e61a438886bb34d7afe2edb8d4c903cc7c7cd9a4/hardware/desktop-ui-check.md">Read the bench test</a><a href="https://github.com/lapits/alarm/tree/pc-simulator/firmware">Explore the firmware</a></div>
+    </section>
+
+    <section class="wrap workbench" aria-labelledby="hardware-title">
+      <div class="workbench-copy">
+        <p class="eyebrow">On the workbench <span>/</span> <time datetime="2026-12-08">8 Dec 2026</time></p>
+        <h2 id="hardware-title">Inside the first home unit</h2>
+        <p>This LILYGO T-A7670E-S3 board, shown with its LTE antenna, is our leading candidate for the first home unit.</p>
+        <p>In a separate cellular test, its modem recognized the SIM and joined the network. The SMS attempt timed out. Delivery to a phone is still unconfirmed.</p>
+      </div>
+      <img src="assets/bench-board.webp" width="920" height="518" loading="lazy" decoding="async" alt="The actual LILYGO board on the workbench with its white LTE antenna attached.">
+    </section>
+
+    <section class="wrap section funding" id="support" aria-labelledby="funding-title">
+      <p class="eyebrow">Funding &amp; in-kind support</p>
+      <h2 id="funding-title">Help take the device home.</h2>
+      <p class="section-intro">We’re seeking support for three tests. The first is a text that reaches a real phone and a reply that reaches the home unit.</p>
+      <div class="milestones">
+        <div class="funding-head" aria-hidden="true"><span>What support buys</span><span>How we’ll know it worked</span></div>
+        <article><div><h3>Cellular delivery</h3><p>Modem firmware work, SIM airtime and repeat tests on a real mobile network.</p></div><p class="outcome"><span>How we’ll know it worked</span>A phone receives the alert. Its owner replies OK. The board reads the reply. A queued alert goes out when service returns.</p></article>
+        <article><div><h3>A unit you can use at home</h3><p>Physical buttons, a motion sensor, a buzzer, a battery, an enclosure and assembly time.</p></div><p class="outcome"><span>How we’ll know it worked</span>Check-in, motion and SOS work with physical inputs. We unplug mains power and measure how long the unit stays on.</p></article>
+        <article><div><h3>A seven-day home trial</h3><p>Installation, participant support and time to review the event log with a resident and their chosen contact.</p></div><p class="outcome"><span>How we’ll know it worked</span>Count unnecessary alerts, measure time to acknowledgment and ask whether the household wants to keep using it.</p></article>
+      </div>
+      <p class="budget-note">The modem board, antenna and power adapter are already on hand. The pilot budget covers the remaining parts, assembly, airtime and time spent testing with a household.</p>
+      <a href="mailto:lapits@gmail.com?subject=Pilot%20cost%20breakdown">Request a pilot cost breakdown</a>
+    </section>
+  </main>
+
+  <footer class="dark contact">
+    <div class="wrap">
+      <h2>Back a test or lend a tool.</h2>
+      <p class="ask">We’re looking for AI service subscriptions or API credits for the coding agents that write our firmware and desktop app.</p>
+      <p>Investors and foundations can fund a milestone. A carrier can provide a test SIM or SMS allowance. A software sponsor can donate a testing or code-analysis subscription for the public firmware project.</p>
+      <div class="actions"><a class="button" href="mailto:lapits@gmail.com?subject=Funding%20a%20home%20pilot">Discuss funding</a><a class="button secondary" href="mailto:lapits@gmail.com?subject=In-kind%20support%20for%20the%20home%20pilot">Offer in-kind support</a><a href="mailto:lapits@gmail.com">lapits@gmail.com</a></div>
+      <a class="repo-link" href="https://github.com/lapits/alarm/tree/pc-simulator">Public project on GitHub</a>
+    </div>
+  </footer>
+</body>
+</html>
