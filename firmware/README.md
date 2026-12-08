@@ -2,14 +2,19 @@
 
 Проект PlatformIO. Логика прибора отделена от железа и полностью проверяется тестами на ПК, без платы.
 
+Для полученной **T-A7670E-S3-Standard** добавлен USB-макет **без SIM**: окружение `s3-bench` (по умолчанию). Пошаговый запуск и различия между эмуляцией и настоящей связью: [USB-макет](../docs/usb-bench.md). Старое окружение `esp32` относится к ESP32-WROVER и для полученной платы не подходит.
+
+Теперь им можно управлять из двух окон Windows — [прибор и телефон](../desktop/README.md), запуск `desktop/start.cmd`. На плате установлена версия с JSON-протоколом GUI; старая текстовая консоль также поддерживается.
+
 ## Структура
 
 ```
 firmware/
-  platformio.ini        окружения esp32 (прибор) и native (тесты на ПК)
+  platformio.ini        s3-bench (USB-макет), esp32 (старая заглушка), native (тесты), sim
   lib/alarm_core/       логика прибора на чистом C++17, без Arduino
     src/alarm/ports.h   порты: часы, хранилище, модем, входы, индикация, питание, консоль
-  src/main.cpp          точка входа для ESP32 (драйверы HAL появятся на этапе 2)
+  lib/alarm_bench/      USB-эмуляция связи, кнопок и индикации поверх настоящего ядра
+  src/main.cpp          USB, NVS и цикл макета на ESP32-S3
   test/support/         фейки портов для тестов
   test/test_*/          наборы тестов (Unity)
   sim/                  симулятор прибора на ПК и сценарии к нему
@@ -44,7 +49,7 @@ Smart App Control в Windows 11 блокирует неподписанные б
 ```powershell
 .\firmware\tools\docker-test.ps1                              # все тесты
 .\firmware\tools\docker-test.ps1 test -e native -f test_fakes # один набор
-.\firmware\tools\docker-test.ps1 run -e esp32                 # сборка прошивки
+.\firmware\tools\docker-test.ps1 run -e s3-bench              # сборка USB-макета
 ```
 
 При первом запуске скрипт соберёт образ `alarm-pio` (Python + PlatformIO + GCC). Кэш PlatformIO и сборочные файлы хранятся в томах Docker `alarm-pio-home` и `alarm-pio-ws`.
@@ -96,14 +101,14 @@ pio test -e native
 
 Симулятор не заменяет тесты и не проверяет модем: SMS «отправляются» мгновенно, сбои модема изображаются только командой `net off`.
 
-## Прошивка платы (этап 2)
+## Сборка USB-макета для ESP32-S3
 
 Из каталога `firmware/`:
 
 ```powershell
-pio run -e esp32                 # собрать
-pio run -e esp32 -t upload       # залить через USB
-pio device monitor               # USB-консоль, 115200 бод
+pio run -e s3-bench                           # собрать
+pio run -e s3-bench -t upload --upload-port COM8 # загрузить после резервной копии flash
+pio device monitor -e s3-bench --port COM8    # USB-консоль, 115200 бод
 ```
 
-Пока плата не подключена, имеет смысл только сборка.
+Номер COM может измениться. На этой Windows-машине сборка выполняется в Docker, а доступ к COM — с Windows. Для готового макета удобнее `firmware/tools/board-console.ps1` из корня проекта. Реальные модем, кнопки, LED, зуммер, измерение питания и Wi-Fi пока не реализованы.

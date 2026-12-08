@@ -13,3 +13,9 @@ Thumbs.db
 Desktop.ini
 .DS_Store
 *.swp
+
+# Локальные инструменты и резервные копии flash (могут содержать настройки).
+.tools/
+hardware/backups/
+desktop/.local/
+__pycache__/

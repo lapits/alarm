@@ -110,6 +110,10 @@ public:
         Millis left = threshold_ - (now - reference_);
         return left > 0 ? left : 0;
     }
+    Millis untilAlarm(Millis now) const {
+        const auto left = preAlertStart_ + grace_ - now;
+        return phase_ == MonitorPhase::PreAlert && left > 0 ? left : 0;
+    }
 
 private:
     MonitorPhase phase_ = MonitorPhase::Monitoring;
