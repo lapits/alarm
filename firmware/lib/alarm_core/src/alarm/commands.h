@@ -25,8 +25,8 @@ public:
     virtual std::string sendTest() = 0;
     virtual std::string pause(Millis duration) = 0;
     virtual std::string resume() = 0;
-    // Настройки изменены: сохранить и применить.
-    virtual void settingsChanged() = 0;
+    // Сначала сохранить, затем заменить действующие настройки.
+    virtual bool applySettings(const Settings& next) = 0;
 };
 
 struct CommandInfo {
@@ -39,7 +39,7 @@ const std::vector<CommandInfo>& commandList();
 
 class CommandProcessor {
 public:
-    CommandProcessor(Settings& settings, CommandHost& host);
+    CommandProcessor(const Settings& settings, CommandHost& host);
 
     // Команда из SMS. Пусто — отправитель не из списка контактов или прибор не настроен:
     // команда не выполняется, ответа нет.
@@ -54,7 +54,9 @@ private:
     std::string del(const std::vector<std::string>& words);
     int findExact(const std::string& phoneE164) const;
 
-    Settings& settings_;
+    std::string commit(const Settings& next, const std::string& reply);
+
+    const Settings& settings_;
     CommandHost& host_;
 };
 

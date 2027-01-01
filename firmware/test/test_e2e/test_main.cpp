@@ -97,8 +97,41 @@ void test_full_alert_cycle() {
     TEST_ASSERT_TRUE(rig.gw.dialed.empty());
 }
 
+void test_week_of_stalled_sends_and_storage_recovery() {
+    Rig rig;
+    rig.start();
+    rig.configure();
+    for (int day = 0; day < 7; ++day) {
+        rig.pressOk();
+        rig.runFor(kDay - 5 * kSecond);
+        const auto started = rig.clock.monoMs();
+        rig.gw.holdSend = true;
+        rig.console_("TEST");
+        rig.tick();
+        rig.storage.failWrites = true;
+        rig.runFor(7 * kSecond);
+        TEST_ASSERT_TRUE(rig.dev->state() == DeviceState::PreAlert);
+        rig.holdSos(2200);
+        TEST_ASSERT_TRUE(rig.dev->state() == DeviceState::AlertSos);
+        TEST_ASSERT_TRUE(rig.dev->snapshot().stateWriteFailed);
+        rig.storage.failWrites = false;
+        runUntil(rig, started + Outbox::kSendTimeout);
+        TEST_ASSERT_TRUE(loadState(rig.storage).alertActive);
+        TEST_ASSERT_EQUAL(day + 1, rig.gw.cancellations);
+        rig.gw.holdSend = false;
+        rig.flush();
+        TEST_ASSERT_EQUAL(day + 1, rig.countTo(kAdminPhone, "SOS!"));
+        TEST_ASSERT_EQUAL(day + 1, rig.countTo(kUserPhone, "SOS!"));
+        rig.sms(kUserPhone, "OK");
+        rig.pressOk();
+        TEST_ASSERT_FALSE(loadState(rig.storage).alertActive);
+        TEST_ASSERT_TRUE(rig.dev->state() == DeviceState::Monitoring);
+    }
+}
+
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(test_week_of_stalled_sends_and_storage_recovery);
     RUN_TEST(test_full_alert_cycle);
     return UNITY_END();
 }

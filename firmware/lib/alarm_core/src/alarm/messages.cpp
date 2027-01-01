@@ -61,6 +61,14 @@ std::string help() {
            "HEARTBEAT дни/OFF, NAME имя";
 }
 
+std::string settingsWriteFailed() {
+    return "Ошибка записи в память. Настройки не изменены. Повторите команду.";
+}
+
+std::string stateWriteWarning() {
+    return "Состояние не сохранено. Повторяю запись. Не отключайте питание.";
+}
+
 std::string status(const StatusInfo& s) {
     std::string out = s.deviceName + ": " + stateName(s) + ". ";
     if (s.state != DeviceState::Unconfigured) out += lastActivity(s.lastActivityUtc, s.sinceActivity, s.tz) + " ";
@@ -68,6 +76,7 @@ std::string status(const StatusInfo& s) {
     out += "Питание: " + power(s.power) + ". ";
     out += "Сигнал: " + (s.signal >= 0 ? std::to_string(s.signal) + "%" : std::string("нет данных")) + ". ";
     out += std::string("Датчик движения: ") + (s.motionSensor ? "вкл." : "выкл.");
+    if (s.stateWriteFailed) out += " " + stateWriteWarning();
     return out;
 }
 

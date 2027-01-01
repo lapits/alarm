@@ -19,3 +19,7 @@ Desktop.ini
 hardware/backups/
 desktop/.local/
 __pycache__/
+
+# В публичном дневнике оставляем только явно выбранные материалы.
+/media/*
+!/media/README.md

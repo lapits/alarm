@@ -48,28 +48,44 @@ bool Outbox::hasPending(MsgKind kind) const {
     return std::any_of(items_.begin(), items_.end(), [kind](const Item& i) { return i.kind == kind; });
 }
 
-void Outbox::process(Millis now, SmsGateway& gateway) {
-    if (items_.empty() || !gateway.networkRegistered()) return;
-
+std::optional<SmsResult> Outbox::process(Millis now, SmsGateway& gateway) {
     auto best = items_.end();
-    for (auto it = items_.begin(); it != items_.end(); ++it) {
-        if (it->notBefore > now) continue;
-        if (best == items_.end() || it->priority > best->priority ||
-            (it->priority == best->priority && it->seq < best->seq))
-            best = it;
+    SmsResult result;
+    if (inFlight_) {
+        best = std::find_if(items_.begin(), items_.end(), [this](const Item& i) { return i.seq == *inFlight_; });
+        if (best == items_.end()) {  // отбой, подтверждение, новый раунд или вытеснение
+            gateway.cancelSms();
+            inFlight_.reset();
+            return std::nullopt;
+        }
+        // Даже при потере сети освобождаем шлюз по результату или таймауту.
+        result = gateway.pollSms();
+        if (result == SmsResult::Pending && now - startedAt_ >= kSendTimeout) {
+            gateway.cancelSms();
+            result = SmsResult::Unknown;
+        }
+    } else {
+        if (items_.empty() || !gateway.networkRegistered()) return std::nullopt;
+        for (auto it = items_.begin(); it != items_.end(); ++it) {
+            if (it->notBefore > now) continue;
+            if (best == items_.end() || it->priority > best->priority ||
+                (it->priority == best->priority && it->seq < best->seq))
+                best = it;
+        }
+        if (best == items_.end()) return std::nullopt;
+        result = gateway.startSms(best->to, best->text);
+        if (result == SmsResult::Pending) {
+            inFlight_ = best->seq;
+            startedAt_ = now;
+        }
     }
-    if (best == items_.end()) return;
-
-    if (gateway.sendSms(best->to, best->text)) {
+    if (result == SmsResult::Pending) return result;
+    inFlight_.reset();
+    if (result == SmsResult::Failed && ++best->failures <= kMaxRetries)
+        best->notBefore = now + kRetryInterval;
+    else
         items_.erase(best);
-        return;
-    }
-    ++best->failures;
-    if (best->failures > kMaxRetries) {
-        items_.erase(best);
-        return;
-    }
-    best->notBefore = now + kRetryInterval;
+    return result;
 }
 
 }  // namespace alarmcore

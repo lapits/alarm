@@ -32,12 +32,22 @@ std::vector<uint8_t> serializeState(const PersistedState& s) {
     w.u16(s.alertRound);
     w.str(s.alertAckedBy);
     writeOpt(w, s.lastHeartbeatDay);
+    w.boolean(s.timer.has_value());
+    if (s.timer) {
+        w.i64(s.timer->elapsed);
+        writeOpt(w, s.timer->inactive);
+        writeOpt(w, s.timer->pauseLeft);
+        writeOpt(w, s.timer->preAlertElapsed);
+        writeOpt(w, s.timer->hostUtcMs);
+        w.boolean(s.timer->accelerated);
+    }
     return w.data();
 }
 
 bool deserializeState(const std::vector<uint8_t>& data, PersistedState& out) {
     ByteReader r(data);
-    if (r.u8() != kStateVersion) return false;
+    const auto version = r.u8();
+    if (version != 1 && version != kStateVersion) return false;
     PersistedState s;
     s.referenceUtc = readOpt(r);
     s.activityUtc = readOpt(r);
@@ -50,6 +60,21 @@ bool deserializeState(const std::vector<uint8_t>& data, PersistedState& out) {
     s.alertRound = r.u16();
     s.alertAckedBy = r.str();
     s.lastHeartbeatDay = readOpt(r);
+    if (version >= 2 && r.boolean()) {
+        TimerCheckpoint t;
+        t.elapsed = r.i64();
+        t.inactive = readOpt(r);
+        t.pauseLeft = readOpt(r);
+        t.preAlertElapsed = readOpt(r);
+        t.hostUtcMs = readOpt(r);
+        t.accelerated = r.boolean();
+        constexpr Millis maxAge = 36500 * kDay;
+        auto valid = [](Millis v) { return v >= 0 && v <= maxAge; };
+        if (!valid(t.elapsed) || !valid(t.inactive.value_or(0)) || !valid(t.preAlertElapsed.value_or(0)) ||
+            t.pauseLeft.value_or(0) < 0 || t.pauseLeft.value_or(0) > 30 * kDay ||
+            (t.pauseLeft && t.preAlertElapsed) || !valid(t.hostUtcMs.value_or(0))) return false;
+        s.timer = t;
+    }
     if (!r.ok() || !r.atEnd()) return false;
     out = s;
     return true;

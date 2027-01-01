@@ -52,16 +52,25 @@ enum class CallStatus {
     Ended,     // звонок завершён (сброс, занято, нет ответа, ошибка)
 };
 
-// Сотовый модем: SMS, звонки, состояние сети.
+enum class SmsResult {
+    Pending,   // операция продолжается
+    Accepted,  // шлюз принял сообщение, доставка не подтверждена
+    Failed,    // сообщение точно не принято, можно повторить
+    Unknown,   // повтор может создать дубликат
+};
+
+// Все методы возвращают управление без ожидания ответа от сети.
 class SmsGateway {
 public:
     virtual ~SmsGateway() = default;
     virtual bool networkRegistered() = 0;
     // Уровень сигнала 0–100 %, -1 если неизвестен.
     virtual int signalPercent() = 0;
-    // Отправка SMS (текст в UTF-8, длинный текст модем режет на сегменты сам).
-    // Блокирующая: возвращает true, если модем подтвердил отправку.
-    virtual bool sendSms(const std::string& to, const std::string& text) = 0;
+    // Одна операция за раз. При Pending шлюз хранит свою копию данных.
+    virtual SmsResult startSms(const std::string& to, const std::string& text) = 0;
+    virtual SmsResult pollSms() = 0;
+    // Освободить операцию. Поздний ответ не должен попасть в следующую отправку.
+    virtual void cancelSms() = 0;
     // Забрать одно входящее SMS, если есть.
     virtual bool receiveSms(IncomingSms& out) = 0;
     virtual bool dial(const std::string& to) = 0;
@@ -73,6 +82,10 @@ public:
 class Inputs {
 public:
     virtual ~Inputs() = default;
+    // При потере связи ни уровень, ни непрерывность предыдущего нажатия не известны.
+    virtual bool valid() const { return true; }
+    // Удержание подтверждает только новое чтение, а не повтор старого снимка.
+    virtual bool fresh() const { return true; }
     virtual bool okButtonPressed() = 0;
     virtual bool sosButtonPressed() = 0;
     virtual bool motionDetected() = 0;

@@ -1,11 +1,85 @@
 import io
 import json
 import unittest
+from unittest.mock import patch
 import urllib.parse
 from backend import Decoder, SmsRu, SendBudget, phone_number, BoardLink
 
 
 class BackendTests(unittest.TestCase):
+    def test_decoder_validates_port_only_when_pcf8574_present(self):
+        decoder = Decoder()
+        def decode(panel):
+            event = dict(event="snapshot", state=1, now_ms=50, remaining_ms=0, since_activity_ms=0,
+                         contacts=[], pcf8574=panel)
+            return decoder.feed(("@ALARM " + json.dumps(event) + "\n").encode())[0]["event"]
+        panel = dict(address=32, online=True, port=243, pir_ready=True, ok_count=1, sos_count=0, pir_count=4)
+        self.assertEqual(decode(panel), "snapshot")
+        self.assertEqual(decode(dict(panel, online=False, port=None, pir_ready=False)), "snapshot")
+        for bad in (None, [], {}, dict(panel, port=256), dict(panel, port=True), dict(panel, port=None),
+                    dict(panel, online=False), dict(panel, ok_count=-1), dict(panel, address="bad")):
+            self.assertEqual(decode(bad), "error")
+
+    def test_malformed_events_never_reach_the_ui(self):
+        decoder = Decoder()
+        for payload in ({"event": "snapshot"}, {"event": "sms"}, {"event": "call"},
+                        {"event": "sms", "to": "123", "text": 1}):
+            packet = ("@ALARM " + json.dumps(payload) + "\n").encode()
+            self.assertEqual(decoder.feed(packet)[0]["event"], "error")
+
+    def test_link_drops_commands_and_disarms_on_lost_usb(self):
+        link = BoardLink()
+        snapshot = {"event": "snapshot", "protocol": 1, "mode": "usb-bench", "state": 1, "contacts": [],
+                    "now_ms": 1000, "remaining_ms": 20, "since_activity_ms": 0, "clock_synced": False}
+        packet = ("@ALARM " + json.dumps(snapshot) + "\n").encode()
+        with patch("backend.serial.Serial") as constructor:
+            port = constructor.return_value
+            port.read.side_effect = [packet, OSError("USB lost")]
+            link._run("TEST")
+            self.assertFalse(link.ready)
+            self.assertTrue(any(call.args[0].startswith(b"clock ") for call in port.write.call_args_list))
+            port.close.assert_called_once()
+            self.assertEqual([link.events.get_nowait()["event"] for _ in range(4)],
+                             ["connected", "snapshot", "error", "disconnected"])
+            with self.assertRaises(ValueError):
+                link.send("ok")
+
+    def test_overflow_forces_disconnect_instead_of_silent_loss(self):
+        link = BoardLink()
+        link.ready = True
+        for i in range(1025):
+            link.emit({"event": "snapshot"})
+        self.assertFalse(link.ready)
+        self.assertTrue(link.stop.is_set())
+        self.assertEqual(link.events.get_nowait()["event"], "error")
+
+    def test_board_reset_invalidates_link_and_stale_sms(self):
+        link = BoardLink()
+        data = {"event": "snapshot", "protocol": 1, "mode": "usb-bench", "state": 1,
+                "remaining_ms": 1000, "since_activity_ms": 10, "contacts": []}
+        frames = [("@ALARM " + json.dumps(dict(data, now_ms=ms)) + "\n").encode() for ms in (12000, 50)]
+        stale = b'@ALARM {"event":"sms","text":"old","to":"123"}\n'
+        with patch("backend.serial.Serial") as constructor:
+            port = constructor.return_value
+            port.read.side_effect = [stale, frames[0], frames[1] + stale]
+            link._run("TEST")
+        self.assertFalse(link.ready)
+        events = [link.events.get_nowait() for _ in range(link.events.qsize())]
+        self.assertEqual([e["event"] for e in events], ["connected", "snapshot", "error", "disconnected"])
+        self.assertIn("перезапустилась", events[2]["text"])
+
+    def test_silent_port_retries_handshake_and_closes(self):
+        link = BoardLink()
+        with patch("backend.serial.Serial") as constructor, patch("backend.time.monotonic", side_effect=[0, 1, 6]):
+            port = constructor.return_value
+            port.read.return_value = b""
+            link._run("TEST")
+        self.assertEqual(sum(b"gui on" in call.args[0] for call in port.write.call_args_list), 2)
+        self.assertFalse(link.ready)
+        self.assertEqual(link.events.get_nowait()["event"], "error")
+        self.assertEqual(link.events.get_nowait()["event"], "disconnected")
+        port.close.assert_called_once()
+
     def test_utf8_fragmentation_and_multiline_sms(self):
         event = {"event": "sms", "to": "+70000000001", "text": 'Тревога\nИмя: "Тест"', "accelerated": False}
         data = ("шум\n@ALARM " + json.dumps(event, ensure_ascii=False) + "\r\n").encode()

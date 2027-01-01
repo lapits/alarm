@@ -16,6 +16,34 @@ from serial.tools import list_ports
 PREFIX = "@ALARM "
 
 
+def valid_panel(panel):
+    return (isinstance(panel, dict) and type(panel.get("address")) is int
+            and 0 <= panel["address"] <= 127
+            and type(panel.get("online")) is bool and type(panel.get("pir_ready")) is bool
+            and all(type(panel.get(k)) is int and panel[k] >= 0
+                    for k in ("ok_count", "sos_count", "pir_count"))
+            and "port" in panel
+            and ((type(panel["port"]) is int and 0 <= panel["port"] <= 255)
+                 if panel["online"] else panel["port"] is None))
+
+
+def valid_event(event):
+    if not isinstance(event, dict):
+        return False
+    kind = event.get("event")
+    if kind == "snapshot":
+        contacts = event.get("contacts")
+        return (type(event.get("state")) is int and event["state"] in range(6)
+                and ("pcf8574" not in event or valid_panel(event["pcf8574"]))
+                and all(type(event.get(k)) is int and event[k] >= 0
+                        for k in ("now_ms", "remaining_ms", "since_activity_ms"))
+                and isinstance(contacts, list) and len(contacts) <= 5
+                and all(isinstance(c, dict) and isinstance(c.get("phone"), str) for c in contacts))
+    if kind in ("sms", "call") and not isinstance(event.get("to"), str):
+        return False
+    return kind == "call" or (kind in ("sms", "reply") and isinstance(event.get("text"), str))
+
+
 def phone_number(value):
     value = re.sub(r"[ ()-]", "", value.strip())
     if len(value) == 11 and value.startswith("8"):
@@ -40,9 +68,10 @@ class Decoder:
             if line.startswith(PREFIX):
                 try:
                     event = json.loads(line[len(PREFIX):])
-                    if isinstance(event, dict) and event.get("event") in ("snapshot", "sms", "call", "reply"):
-                        events.append(event)
-                except ValueError:
+                    if not valid_event(event):
+                        raise ValueError()
+                    events.append(event)
+                except (ValueError, RecursionError):
                     events.append({"event": "error", "text": "Повреждён ответ платы."})
             elif line.startswith("[ОШИБКА") or line.startswith("[ЗАНЯТ]"):
                 events.append({"event": "error", "text": line})
@@ -70,13 +99,23 @@ class BoardLink:
         try:
             self.events.put_nowait(event)
         except queue.Full:
-            pass
+            # Не оставляем приложение в режиме пересылки со старым снимком.
+            self.close()
+            while True:
+                try:
+                    self.events.get_nowait()
+                except queue.Empty:
+                    break
+            self.events.put_nowait({"event": "error", "text": "Очередь USB переполнена. Подключитесь снова."})
+            if event["event"] == "disconnected":
+                self.events.put_nowait(event)
 
     def connect(self, port):
         if self.thread and self.thread.is_alive():
             raise ValueError("Соединение уже открыто или закрывается.")
         self.stop.clear()
         self.ready = False
+        self.events = queue.Queue(maxsize=1024)
         self.commands = queue.Queue(maxsize=64)
         self.thread = threading.Thread(target=self._run, args=(port,), daemon=True)
         self.thread.start()
@@ -104,24 +143,36 @@ class BoardLink:
         try:
             port.open()
             port.reset_input_buffer()
-            port.write(b"gui on\n")
+            port.write(b"\ngui on\n")
             started = last_snapshot = time.monotonic()
             next_poll = started + 1
+            last_ms = None
             while not self.stop.is_set():
                 for event in decoder.feed(port.read(4096)):
+                    if self.stop.is_set():
+                        break
                     if event["event"] == "snapshot":
                         if event.get("mode") != "usb-bench" or event.get("protocol") != 1:
                             raise ValueError("На плате несовместимая версия USB-макета.")
                         last_snapshot = time.monotonic()
+                        if last_ms is not None and event["now_ms"] < last_ms:
+                            raise ValueError("Плата перезапустилась. Подключитесь снова.")
+                        last_ms = event["now_ms"]
+                        if event.get("clock_synced") is False:
+                            port.write(f"clock {time.time_ns() // 1_000_000}\n".encode("ascii"))
                         if not self.ready:
                             self.ready = True
                             self.emit({"event": "connected", "port": name})
-                    self.emit(event)
+                    if self.ready or event["event"] == "error":
+                        self.emit(event)
                 now = time.monotonic()
                 if not self.ready and now - started > 5:
-                    raise ValueError("Плата не отвечает протоколом GUI. Нужна обновлённая прошивка s3-bench.")
+                    raise ValueError("Плата не отвечает протоколом GUI. Проверьте прошивку s3-bench или s3-pcf8574.")
                 if self.ready and now - last_snapshot > 6:
                     raise ValueError("Плата перестала отвечать. Переподключите USB.")
+                if not self.ready and now >= next_poll:
+                    port.write(b"\ngui on\n")
+                    next_poll = now + 1
                 if self.ready:
                     for _ in range(8):
                         try:
@@ -139,10 +190,13 @@ class BoardLink:
             if port.is_open:
                 # Отпустить виртуальную кнопку и остановить движение при закрытии интерфейса.
                 try:
-                    port.write(b"button sos up\npresence off\n")
+                    port.write(b"\nbutton sos up\npresence off\nforward off\n")
                 except (OSError, serial.SerialException):
                     pass
-                port.close()
+                try:
+                    port.close()
+                except (OSError, serial.SerialException):
+                    pass
             self.ready = False
             self.emit({"event": "disconnected"})
 

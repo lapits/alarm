@@ -29,13 +29,13 @@ void test_gateway_scripted_failures_and_inbox() {
     FakeGateway gw;
     gw.sendResults = {false, true};
 
-    TEST_ASSERT_FALSE(gw.sendSms("+79001234567", "раз"));
-    TEST_ASSERT_TRUE(gw.sendSms("+79001234567", "два"));
+    TEST_ASSERT_TRUE(gw.startSms("+79001234567", "раз") == SmsResult::Failed);
+    TEST_ASSERT_TRUE(gw.startSms("+79001234567", "два") == SmsResult::Accepted);
     TEST_ASSERT_EQUAL(1, (int)gw.sent.size());
     TEST_ASSERT_EQUAL_STRING("два", gw.sent[0].text.c_str());
 
     gw.network = false;
-    TEST_ASSERT_FALSE(gw.sendSms("+79001234567", "без сети"));
+    TEST_ASSERT_TRUE(gw.startSms("+79001234567", "без сети") == SmsResult::Failed);
 
     gw.receive("+79001234567", "STATUS");
     alarmcore::IncomingSms in;

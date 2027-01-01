@@ -4,6 +4,9 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 #include "bench.h"
+#ifdef ALARM_PCF8574
+#include <Wire.h>
+#endif
 
 namespace {
 class UsbConsole final : public alarmcore::Console {
@@ -11,9 +14,42 @@ public:
     void print(const std::string& line) override { Serial.println(line.c_str()); }
 } output;
 
+#ifdef ALARM_PCF8574
+constexpr char storageName[] = "alarm-pcf";
+constexpr int sda = 3, scl = 2; // CN4 Qwiic I²C, T-A7670E-S3-Standard Rev. 1.0
+static_assert((ALARM_PCF_ADDRESS >= 0x20 && ALARM_PCF_ADDRESS <= 0x27) ||
+              (ALARM_PCF_ADDRESS >= 0x38 && ALARM_PCF_ADDRESS <= 0x3f), "Invalid PCF8574 address");
+
+class PanelBus final : public alarmbench::ByteBus {
+public:
+    bool writeByte(uint8_t address, uint8_t value) override {
+        if (!ready_) {
+            if (!Wire.begin(sda, scl, 100000)) return false;
+            Wire.setTimeOut(10);
+            ready_ = true;
+        }
+        Wire.beginTransmission(address);
+        const bool queued = Wire.write(value) == 1;
+        return Wire.endTransmission() == 0 && queued;
+    }
+    bool readByte(uint8_t address, uint8_t& value) override {
+        if (Wire.requestFrom(address, static_cast<size_t>(1)) != 1) return false;
+        const int sample = Wire.read();
+        if (sample < 0) return false;
+        value = static_cast<uint8_t>(sample);
+        return true;
+    }
+private:
+    bool ready_ = false;
+} bus;
+alarmbench::Pcf8574 panel(bus, ALARM_PCF_ADDRESS, output);
+#else
+constexpr char storageName[] = "alarm-bench";
+#endif
+
 class NvsStorage final : public alarmcore::Storage {
 public:
-    bool begin() { return ready_ = prefs_.begin("alarm-bench", false); }
+    bool begin() { return ready_ = prefs_.begin(storageName, false); }
     bool load(const std::string& key, std::vector<uint8_t>& out) override {
         if (!ready_) return false;
         const size_t size = prefs_.getBytesLength(key.c_str());
@@ -31,7 +67,11 @@ private:
     bool ready_ = false;
 } storage;
 
+#ifdef ALARM_PCF8574
+alarmbench::Bench bench(storage, output, &panel);
+#else
 alarmbench::Bench bench(storage, output);
+#endif
 int64_t lastMs = 0;
 bool started = false;
 }

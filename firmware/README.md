@@ -5,6 +5,7 @@ The same C++17 alert logic runs on the ESP32-S3 board, in the desktop simulator 
 | PlatformIO environment | Purpose |
 | --- | --- |
 | `s3-bench` (default) | USB bench on the LILYGO T-A7670E-S3-Standard. The board runs the alarm and stores settings. USB stands in for communications and peripherals. No SIM required. |
+| `s3-pcf8574` | The same USB bench with real buttons, PIR, LEDs and optional buzzer on an I²C expander. The phone and network stay local. |
 | `sim` | Interactive simulator on a computer. Time advances on command. |
 | `native` | Automated tests with fake hardware interfaces. |
 | `esp32` | Earlier stub for ESP32-WROVER boards. It is incompatible with the ESP32-S3 board used here. |
@@ -72,6 +73,18 @@ pio device monitor -e s3-bench --port COM8
 
 Use the COM port Windows assigned to your board. The console runs at 115200 baud. The bench build can run in Docker on Windows, with the Windows host handling the serial port. On an already flashed board, run `.\firmware\tools\board-console.ps1` from the repository root for the interactive console. This firmware exercises USB, NVS and the alarm on the chip. Its modem, buttons, motion input, LED, buzzer and power readings are simulated. Wi-Fi notifications are planned.
 
+## Physical controls on the USB bench
+
+Use the [PCF8574 wiring and test guide](../hardware/pcf8574.md) for the T-A7670E-S3-Standard Rev. 1.0. With A0–A2 low the default address is `0x20`. For PCF8574A / AT set `ALARM_PCF_ADDRESS` to `0x38` in `platformio.ini` before building. The firmware accesses just that address on CN4 (SDA GPIO3, SCL GPIO2, 100 kHz).
+
+From the repository root, build with `.\firmware\tools\docker-test.ps1 run -e s3-pcf8574`. To upload using PlatformIO on the host, close the desktop app and any serial console, then run the following from `firmware/` with the board's current COM port.
+
+```powershell
+pio run -e s3-pcf8574 -t upload --upload-port COM8
+```
+
+This profile uses NVS namespace `alarm-pcf`. The virtual profile keeps its own `alarm-bench` settings, contacts and countdown. Use the [desktop app](../desktop/README.md) or [USB console](../docs/usb-bench.md) to add the first test contact. The two builds share the alarm core. Automated tests cover both with a simulated bus. Electrical operation on the assembled board is still unverified.
+
 ## Source layout
 
 | Location under `firmware/` | Contents |
@@ -86,3 +99,11 @@ Use the COM port Windows assigned to your board. The console runs at 115200 baud
 Within the core, `device` connects the modules through `begin()` and `tick()`. `monitor` tracks inactivity, reminders and pauses. `inputs` handles button debounce, SOS holds and motion confirmation. `alerts` and `calls` manage escalation, retries, acknowledgment and all-clear messages. `health` and `indication` handle power, battery, heartbeat, LED and buzzer patterns.
 
 `commands` parses SMS and console input. `settings` and `state` manage persistent data. `outbox` queues outgoing messages by priority. `messages` contains device message text. `phone`, `text` and `format` handle numbers, UTF-8 and time formatting.
+
+## Testing failures without a SIM
+
+The native suites inject failed storage writes and delayed gateway responses. The end-to-end suite repeats these failures over seven simulated days. This checks the timing logic. A physical power cut and a continuous home trial still need separate tests.
+
+The gateway starts one operation with `startSms`. If it returns `Pending`, the queue calls `pollSms` once per tick while the device continues to handle inputs and timers. A definite failure allows up to three retries one minute apart. After 30 seconds without a result the queue calls `cancelSms` and reports an unknown outcome. It does not retry that attempt. Future scheduled alert rounds still run. The USB gateway completes immediately and sends nothing to a carrier.
+
+See the [USB bench guide](../docs/usb-bench.md) for storage warnings and recovery.

@@ -54,7 +54,11 @@ const std::vector<CommandInfo>& commandList() {
     return list;
 }
 
-CommandProcessor::CommandProcessor(Settings& settings, CommandHost& host) : settings_(settings), host_(host) {}
+CommandProcessor::CommandProcessor(const Settings& settings, CommandHost& host) : settings_(settings), host_(host) {}
+
+std::string CommandProcessor::commit(const Settings& next, const std::string& reply) {
+    return host_.applySettings(next) ? reply : msg::settingsWriteFailed();
+}
 
 std::optional<std::string> CommandProcessor::handleSms(const std::string& sender, const std::string& text) {
     if (!settings_.configured()) return std::nullopt;
@@ -107,38 +111,37 @@ std::string CommandProcessor::execute(const CommandSource& src, const std::strin
         return host_.pause(*d);
     }
 
+    if (kw == "ADD") return add(words);
+    if (kw == "DEL") return del(words);
+
+    Settings next = settings_;
     if (kw == "TIMEOUT") {
         auto v = parseInt(arg);
         if (!v || *v < Settings::kMinTimeoutHours || *v > Settings::kMaxTimeoutHours) return msg::badTimeout();
-        settings_.timeoutHours = *v;
-        host_.settingsChanged();
-        return msg::timeoutSet(*v);
+        next.timeoutHours = *v;
+        return commit(next, msg::timeoutSet(*v));
     }
 
     if (kw == "GRACE") {
         auto v = parseInt(arg);
         if (!v || *v < Settings::kMinGraceMinutes || *v > Settings::kMaxGraceMinutes) return msg::badGrace();
-        settings_.graceMinutes = *v;
-        host_.settingsChanged();
-        return msg::graceSet(*v);
+        next.graceMinutes = *v;
+        return commit(next, msg::graceSet(*v));
     }
 
     if (kw == "MOTION" || kw == "CALL" || kw == "SOUND") {
         auto on = parseOnOff(arg);
         if (!on) return msg::badOnOff();
         if (kw == "MOTION") {
-            settings_.motionSensor = *on;
-            host_.settingsChanged();
-            return msg::motionSet(*on);
+            next.motionSensor = *on;
+            return commit(next, msg::motionSet(*on));
         }
         if (kw == "CALL") {
-            settings_.callOnAlert = *on;
-            host_.settingsChanged();
-            return msg::callSet(*on);
+            next.callOnAlert = *on;
+            return commit(next, msg::callSet(*on));
         }
-        settings_.alertSound = *on;
-        host_.settingsChanged();
-        return msg::soundSet(*on);
+        next.alertSound = *on;
+        return commit(next, msg::soundSet(*on));
     }
 
     if (kw == "HEARTBEAT") {
@@ -150,21 +153,16 @@ std::string CommandProcessor::execute(const CommandSource& src, const std::strin
             if (!v || *v < Settings::kMinHeartbeatDays || *v > Settings::kMaxHeartbeatDays) return msg::badHeartbeat();
             days = *v;
         }
-        settings_.heartbeatDays = days;
-        host_.settingsChanged();
-        return msg::heartbeatSet(days);
+        next.heartbeatDays = days;
+        return commit(next, msg::heartbeatSet(days));
     }
 
     if (kw == "NAME") {
         std::string name = text::joinWords(words, 1);
         if (!text::isValidName(name, Settings::kMaxNameChars)) return msg::badName();
-        settings_.deviceName = name;
-        host_.settingsChanged();
-        return msg::nameSet(name);
+        next.deviceName = name;
+        return commit(next, msg::nameSet(name));
     }
-
-    if (kw == "ADD") return add(words);
-    if (kw == "DEL") return del(words);
 
     return msg::unknownCommand();
 }
@@ -184,6 +182,7 @@ std::string CommandProcessor::add(const std::vector<std::string>& words) {
     if (!name.empty() && !text::isValidName(name, Settings::kMaxNameChars)) return msg::badName();
 
     int idx = findExact(*phone);
+    Settings next = settings_;
     if (idx < 0) {
         if (settings_.contacts.size() >= Settings::kMaxContacts) return msg::contactLimit();
         if (!admin && settings_.adminCount() == 0) return msg::needAdminFirst();
@@ -191,17 +190,15 @@ std::string CommandProcessor::add(const std::vector<std::string>& words) {
         c.phone = *phone;
         c.name = name;
         c.admin = admin;
-        settings_.contacts.push_back(c);
-        host_.settingsChanged();
-        return msg::contactSaved(c, true);
+        next.contacts.push_back(c);
+        return commit(next, msg::contactSaved(c, true));
     }
 
-    Contact& c = settings_.contacts[static_cast<size_t>(idx)];
+    Contact& c = next.contacts[static_cast<size_t>(idx)];
     if (c.admin && !admin && settings_.adminCount() == 1) return msg::lastAdmin();
     c.admin = admin;
     if (!name.empty()) c.name = name;  // без имени в команде — имя не меняется
-    host_.settingsChanged();
-    return msg::contactSaved(c, false);
+    return commit(next, msg::contactSaved(c, false));
 }
 
 std::string CommandProcessor::del(const std::vector<std::string>& words) {
@@ -212,9 +209,9 @@ std::string CommandProcessor::del(const std::vector<std::string>& words) {
     if (idx < 0) return msg::contactNotFound();
     Contact c = settings_.contacts[static_cast<size_t>(idx)];
     if (c.admin && settings_.adminCount() == 1) return msg::lastAdmin();
-    settings_.contacts.erase(settings_.contacts.begin() + idx);
-    host_.settingsChanged();
-    return msg::contactDeleted(c);
+    Settings next = settings_;
+    next.contacts.erase(next.contacts.begin() + idx);
+    return commit(next, msg::contactDeleted(c));
 }
 
 }  // namespace alarmcore

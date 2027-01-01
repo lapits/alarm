@@ -22,6 +22,11 @@ namespace alarmcore {
 
 class Device : private CommandHost, private AlertContext {
 public:
+    struct TimerSource {
+        std::optional<Millis> hostUtcMs;
+        bool accelerated = false;
+    };
+
     struct Ports {
         Clock& clock;
         Storage& storage;
@@ -30,6 +35,7 @@ public:
         Indicator& indicator;
         PowerMonitor& power;
         Console& console;
+        TimerSource* timer = nullptr;
     };
 
     // Время последней активности пишется в память не чаще этого интервала.
@@ -52,6 +58,9 @@ public:
     const Alerts& alerts() const { return alerts_; }
     msg::StatusInfo snapshot() const { return statusInfo(); }
     Millis preAlertRemaining() const { return monitor_.untilAlarm(p_.clock.monoMs()); }
+    bool hasQueuedSms() const { return outbox_.size() != 0; }
+    void checkpoint();
+    void syncTimer(Millis hostUtcMs);
 
 private:
     // CommandHost
@@ -60,7 +69,7 @@ private:
     std::string sendTest() override;
     std::string pause(Millis duration) override;
     std::string resume() override;
-    void settingsChanged() override;
+    bool applySettings(const Settings& next) override;
 
     // AlertContext
     msg::AlertInfo alertInfo(AlertType type) const override;
@@ -69,15 +78,16 @@ private:
     void pollInputs(Millis now);
     void onOkPress(Millis now);
     void onSos(Millis now);
-    void onMotion(Millis now);
-    void registerActivity(Millis now);
+    void registerActivity(Millis now, bool immediate = false);
     void handleMonitorEvent(MonitorEvent ev, Millis now);
     void tickHealth(Millis now);
 
     // Сохранение и восстановление состояния
     void tryRestore(Millis now);
+    void restoreTimer(const TimerCheckpoint& timer, Millis age);
     void persist(bool force);
     void writeState(Millis now);
+    std::string stateReply(const std::string& reply) const;
     // Перевод между монотонным и настенным временем через запомненное смещение.
     void syncWallClock(Millis now);
     std::optional<int64_t> utcAt(Millis mono) const;
@@ -98,6 +108,7 @@ private:
     OkButton okButton_;
     SosButton sosButton_;
     MotionDetector motion_;
+    bool waitForPirLow_ = false;
     ActivityMonitor monitor_;
     HealthMonitor health_;
 
@@ -107,11 +118,12 @@ private:
     bool monitoringActive_ = false;  // наблюдение идёт (прибор настроен)
 
     PersistedState saved_;
+    std::optional<TimerCheckpoint> bootTimer_;
     bool restorePending_ = false;
     bool touchedSinceBoot_ = false;  // после включения уже была активность или команда паузы
-    bool everPersisted_ = false;
-    bool persistDirty_ = false;
-    Millis lastPersist_ = 0;
+    std::optional<Millis> nextPersist_;
+    Millis retryDelay_ = 0;
+    Millis lastPersist_ = -kPersistInterval;
 };
 
 }  // namespace alarmcore

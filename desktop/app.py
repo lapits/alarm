@@ -70,9 +70,11 @@ class App:
         self.phone_number = tk.StringVar(value=self.settings_data.get("phone", ""))
         self.contact = tk.StringVar(value="+70000000001")
         self.presence = tk.BooleanVar(value=False)
+        self.motion_enabled = tk.BooleanVar(value=False)
         self.network = tk.BooleanVar(value=True)
         self.sound = tk.BooleanVar(value=False)
         self.paid = tk.BooleanVar(value=False)
+        self.forward_id = ""
         root.title("Прибор — Alarm")
         root.configure(bg=BG)
         root.geometry("470x880+80+40")
@@ -81,7 +83,7 @@ class App:
         self.build_device()
         self.build_phone()
         self.root.after(70, self.poll)
-        self.add_message("Стенд готов", "Подключите плату. Нажимайте кнопки в соседнем окне — сообщения от неё появятся здесь.", "system")
+        self.add_message("Стенд готов", "Подключите плату. Здесь появятся её сообщения. Для подтверждения тревоги отправьте OK.", "system")
         self.log_sms("app_started forwarding=0")
 
     def build_device(self):
@@ -111,6 +113,11 @@ class App:
         self.activity = tk.Label(display, text="Данные поступают с ESP32-S3", bg="#183d32", fg="#b1cec0", font=SMALL)
         self.activity.pack(anchor="w")
 
+        self.physical = tk.Frame(body, bg=PAPER)
+        self.virtual = tk.Frame(body, bg=PAPER)
+        self.virtual.pack(fill="x")
+        self.build_panel()
+        body = self.virtual
         self.ok_button = button(body, "Я В ПОРЯДКЕ", lambda: self.send("ok"), font=("Segoe UI", -20, "bold"), pady=19)
         self.ok_button.pack(fill="x", pady=(20, 10))
         self.sos_button = button(body, "SOS  ·  удерживайте 2 секунды", color=RED, pady=14)
@@ -141,6 +148,61 @@ class App:
         self.notice = label(self.root, "Кнопки и датчик виртуальные. Логика — на плате.", font=SMALL, wraplength=430)
         self.notice.pack(fill="x", padx=20, pady=(0, 12))
 
+    def build_panel(self):
+        frame = self.physical
+        self.panel_status = label(frame, font=("Segoe UI", -17, "bold"))
+        self.panel_status.pack(anchor="w", pady=(18, 6))
+        self.pins = label(frame, justify="left", anchor="w", wraplength=340)
+        self.pins.pack(fill="x")
+        self.counts = label(frame, font=SMALL)
+        self.counts.pack(anchor="w", pady=6)
+        label(frame, "После подключения отпустите обе кнопки. Для SOS держите кнопку 2 с.",
+              font=SMALL, wraplength=330, justify="left").pack(anchor="w")
+        self.motion_switch = tk.Checkbutton(frame, text="Учитывать движение", variable=self.motion_enabled,
+            command=lambda: self.send("con MOTION " + ("ON" if self.motion_enabled.get() else "OFF")),
+            bg=PAPER, fg=INK, selectcolor=PAPER, font=FONT)
+        self.motion_switch.pack(anchor="w", pady=(12, 0))
+        label(frame, "Включайте после проверки P2. Два импульса за 2 минуты подтвердят активность.",
+              font=SMALL, wraplength=330, justify="left").pack(anchor="w")
+        tk.Checkbutton(frame, text="Связь с виртуальным телефоном", variable=self.network,
+            command=self.change_network, bg=PAPER, fg=INK, selectcolor=PAPER, font=FONT).pack(anchor="w", pady=(10, 0))
+        tk.Checkbutton(frame, text="Звук на ПК", variable=self.sound, bg=PAPER, fg=INK,
+            selectcolor=PAPER, font=FONT).pack(anchor="w")
+
+    def update_panel(self, event):
+        panel = event.get("pcf8574")
+        if panel is None:
+            if self.physical.winfo_manager():
+                self.physical.pack_forget()
+                self.virtual.pack(fill="x")
+                self.sms_button.configure(state="normal")
+            if self.setup_needed:
+                self.notice.configure(text="Кнопки и датчик виртуальные. Логика — на плате.", fg=MUTED)
+            return
+        if self.virtual.winfo_manager():
+            self.virtual.pack_forget()
+            self.physical.pack(fill="x")
+            self.sms_button.configure(state="disabled")
+            self.notice.configure(text="Физические входы. Сообщения остаются на ПК.", fg=MUTED)
+        self.motion_enabled.set(event.get("motion_enabled", False))
+        self.motion_switch.configure(state="normal" if panel["pir_ready"] or self.motion_enabled.get() else "disabled")
+        address = f'PCF8574  ·  0x{panel["address"]:02X}'
+        self.counts.configure(text=f'С запуска   OK  {panel["ok_count"]}     SOS  {panel["sos_count"]}     Импульсы PIR  {panel["pir_count"]}')
+        if not panel["online"]:
+            self.panel_status.configure(text=address + "  ·  нет связи", fg=RED)
+            self.pins.configure(text="Кнопки и датчик недоступны. Снимите питание перед проверкой проводов и адреса.", fg=RED)
+            return
+        self.panel_status.configure(text=address + "  ·  на связи", fg=GREEN)
+        port = panel["port"]
+        ok = "отпущена" if port & 1 else "нажата"
+        sos = "отпущена" if port & 2 else "нажата"
+        if panel["pir_ready"]:
+            pir = "движение" if port & 4 else "покой"
+        else:
+            pir = f"P2 = {int(bool(port & 4))} · прогрев 30 с, затем ждём 0"
+        active = [name for bit, name in ((8, "зелёный"), (16, "красный"), (32, "звук")) if not port & bit]
+        self.pins.configure(text=f"OK {ok}   ·   SOS {sos}\nPIR · {pir}\nВыходы · {', '.join(active) or 'выключены'}", fg=INK)
+
     def build_phone(self):
         self.phone = tk.Toplevel(self.root)
         if self.hidden:
@@ -159,7 +221,8 @@ class App:
         bar.pack(fill="x")
         self.mode_label = label(bar, "Локальный обмен · бесплатно", font=SMALL)
         self.mode_label.pack(side="left")
-        button(bar, "SMS.ru…", self.sms_settings, color="#506a60", pady=5, padx=8).pack(side="right")
+        self.sms_button = button(bar, "SMS.ru…", self.sms_settings, color="#506a60", pady=5, padx=8)
+        self.sms_button.pack(side="right")
         contact_row = tk.Frame(self.phone, bg="#f4f7f5", padx=14, pady=8)
         contact_row.pack(fill="x")
         label(contact_row, "Отвечать от", font=SMALL).pack(side="left", padx=(0, 8))
@@ -251,6 +314,8 @@ class App:
         self.send("presence " + ("on" if self.presence.get() else "off"))
 
     def change_network(self):
+        if not self.network.get():
+            self.disable_paid("Сеть отключена. Очередь останется на стенде.")
         self.send("net " + ("on" if self.network.get() else "off"))
 
     def warp(self, amount):
@@ -258,11 +323,31 @@ class App:
         self.send("wait " + amount)
 
     def disable_paid(self, reason):
+        if self.forward_id and self.link.ready:
+            self.send("forward off")
+        self.forward_id = ""
         if self.paid.get():
             self.paid.set(False)
             self.log_sms("forwarding_disabled")
             self.add_message("SMS.ru", reason, "system")
         self.mode_label.configure(text="Локальный обмен · бесплатно")
+
+    def arm_forwarding(self):
+        if "pcf8574" in self.snapshot:
+            raise ValueError("В сборке PCF8574 доступен только виртуальный телефон.")
+        if "can_arm" not in self.snapshot:
+            raise ValueError("Для платной пересылки нужна обновлённая USB-прошивка.")
+        if self.snapshot.get("accelerated"):
+            raise ValueError("После перемотки нажмите «Я в порядке» на приборе.")
+        if not self.link.ready or self.snapshot.get("can_arm") is not True:
+            raise ValueError("Включите сеть и дождитесь режима наблюдения с пустой очередью.")
+        # Номер включения отличает новые события от уже находящихся в очереди ПК.
+        self.forward_id = str(time.monotonic_ns())
+        self.paid.set(False)
+        if not self.send("forward " + self.forward_id):
+            self.forward_id = ""
+            raise ValueError("Плата не приняла запрос на включение пересылки.")
+        self.mode_label.configure(text="Ожидаем подтверждения платы…")
 
     def send_sms(self, text=None):
         text = self.sms_text.get().strip() if text is None else text
@@ -285,12 +370,29 @@ class App:
         self.state_label.configure(text=STATES[state], fg="#ffc3b5" if state >= 4 else "#f1f9f4")
         self.timer.configure(text=duration(event.get("remaining_ms", 0)) if state in (1, 2, 3) else "— — : — —")
         self.timer_title.configure(text="Время до тревоги" if state == 2 else "До конца паузы" if state == 3 else "Время до предтревоги")
-        self.activity.configure(text="Без активности " + duration(event.get("since_activity_ms", 0)))
+        if event.get("state_write_failed"):
+            self.activity.configure(text="Сбой записи. Не отключайте питание.", fg="#ffc3b5")
+        else:
+            self.activity.configure(text="Без активности " + duration(event.get("since_activity_ms", 0)), fg="#b1cec0")
         self.presence.set(event.get("presence", False))
         self.network.set(event.get("network", True))
-        self.warp_status.configure(text="Идёт перемотка…" if event.get("busy") else "При перемотке платная отправка выключается.")
+        self.update_panel(event)
+        warp_status = "При перемотке платная отправка выключается."
         if event.get("busy"):
-            self.disable_paid("Плата перематывает время: реальные SMS выключены.")
+            warp_status = "Идёт перемотка…"
+        elif event.get("accelerated"):
+            warp_status = "Для пересылки сначала нажмите «Я в порядке»."
+        self.warp_status.configure(text=warp_status)
+        if "pcf8574" in event:
+            if self.forward_id or self.paid.get():
+                self.disable_paid("В сборке PCF8574 доступен только виртуальный телефон.")
+        elif event.get("busy") or event.get("accelerated") or not event.get("network", True):
+            self.disable_paid("Перемотка или отключение сети. Реальные SMS выключены.")
+        elif self.forward_id and self.link.ready and event.get("forward_id") == self.forward_id:
+            self.paid.set(True)
+            self.mode_label.configure(text="SMS.ru → " + self.phone_number.get())
+        elif self.paid.get():
+            self.disable_paid("Плата отключила пересылку.")
         contacts = event.get("contacts", [])
         phones = [c["phone"] for c in contacts]
         self.contacts.configure(values=phones)
@@ -300,8 +402,9 @@ class App:
             self.setup_needed = False
             if not contacts:
                 self.send("con ADD +70000000001 ADMIN Тест")
-            self.send("con MOTION ON")
-            self.send("presence off")
+            if "pcf8574" not in event:
+                self.send("con MOTION ON")
+                self.send("presence off")
         if self.sound.get() and event.get("buzzer", 0) and time.monotonic() - self.last_beep > 4:
             self.root.bell()
             self.last_beep = time.monotonic()
@@ -323,7 +426,7 @@ class App:
                     self.setup_needed = True
                     self.connect_button.configure(text="Отключить")
                     self.connection_label.configure(text=f"Плата подключена · {e['port']}", fg=GREEN)
-                    self.notice.configure(text="Кнопки и датчик виртуальные. Логика — на плате.", fg=MUTED)
+                    self.notice.configure(text="Определяем тип входов платы…", fg=MUTED)
                 elif kind == "disconnected":
                     self.log_sms("board_disconnected")
                     self.connecting = False
@@ -331,21 +434,28 @@ class App:
                     self.connect_button.configure(text="Подключить")
                     self.connection_label.configure(text="USB не подключён", fg=RED)
                     self.state_label.configure(text="Нет связи с платой")
+                    self.activity.configure(text="Нет данных", fg="#b1cec0")
                     self.timer.configure(text="— — : — —")
                     self.snapshot = {}
+                    self.setup_needed = False
+                    self.update_panel({})
+                    self.notice.configure(text="Подключите плату, чтобы продолжить проверку.", fg=MUTED)
                     self.ports.configure(values=self.link.ports())
                 elif kind == "snapshot":
                     self.update_snapshot(e)
                 elif kind == "sms":
                     self.add_message("Прибор → " + e["to"], e["text"])
                     self.log_sms(f"board_sms forwarding={int(self.paid.get())} accelerated={int(bool(e.get('accelerated')))}")
-                    if self.paid.get() and not e.get("accelerated"):
+                    if (self.link.ready and self.paid.get() and self.forward_id
+                            and e.get("forward_id") == self.forward_id and e.get("accelerated") is False):
                         self.cloud_send(e["text"])
                 elif kind == "call":
                     self.add_message("Виртуальный звонок", "Прибор звонит контакту " + e["to"], "system")
                 elif kind == "reply":
                     self.notice.configure(text=e["text"], fg=MUTED)
                 elif kind == "error":
+                    if self.forward_id:
+                        self.disable_paid("Ошибка USB. Платная отправка выключена.")
                     self.notice.configure(text=e["text"], fg=RED)
                     self.add_message("Стенд", e["text"], "system")
                 elif kind == "cloud_done":
@@ -376,7 +486,7 @@ class App:
         enabled = tk.BooleanVar(value=self.paid.get())
         tk.Checkbutton(box, text="Включить платную отправку на мой номер", variable=enabled,
             bg=PAPER, fg=INK, selectcolor=PAPER, font=FONT).pack(anchor="w", pady=(16, 8))
-        label(box, "Не чаще 1 SMS в минуту, до 10 за запуск.\nПеремотка и отключение USB выключают отправку.\nОтветы с телефона через SMS.ru не принимаются.",
+        label(box, "Не чаще 1 SMS в минуту, до 10 за запуск.\nПеремотка, потеря сети и USB отключают отправку.\nОтветы с телефона через SMS.ru не принимаются.",
             justify="left", font=SMALL).pack(anchor="w")
 
         def apply(test=False):
@@ -393,9 +503,11 @@ class App:
                 if test:
                     self.cloud_send("Проверка макета тревожной кнопки", test=True)
                     return
-                self.paid.set(enabled.get())
+                if enabled.get():
+                    self.arm_forwarding()
+                else:
+                    self.disable_paid("Платная отправка выключена.")
                 self.log_sms(f"settings_saved forwarding={int(enabled.get())}")
-                self.mode_label.configure(text="SMS.ru → " + self.phone_number.get() if enabled.get() else "Локальный обмен · бесплатно")
                 win.destroy()
             except (ValueError, OSError) as exc:
                 messagebox.showerror("Настройки SMS.ru", str(exc), parent=win)
@@ -403,6 +515,8 @@ class App:
         button(box, "Сохранить настройки", apply).pack(fill="x")
 
     def cloud_send(self, text, test=False):
+        if "pcf8574" in self.snapshot:
+            return
         mode = "test" if test else "live"
         try:
             if self.cloud_busy:

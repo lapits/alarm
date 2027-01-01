@@ -2,6 +2,12 @@
 
 Run the alert logic on the ESP32-S3 and use a computer to press buttons, generate motion and read outgoing messages. This setup needs no SIM card, battery or external buttons. It uses the USB console for alerts.
 
+## Physical input option
+
+For the [PCF8574 assembly](../hardware/pcf8574.md), build [`s3-pcf8574`](../firmware/README.md#physical-controls-on-the-usb-bench). It keeps the local phone, clock sync, `state`, `snapshot`, `con`, `sms`, `net` and `answer`. Virtual presses, motion injection, time jumps and paid forwarding are blocked. Use the default `s3-bench` for the simulated scenarios below.
+
+USB protocol 1 snapshots add a `pcf8574` object only in the physical build. It reports the 7-bit `address` in decimal, `online`, `pir_ready`, and `port` as the most recent 8-bit read or `null` during a fault. Bits 0 and 1 are active-low buttons, bit 2 is active-high motion, and bits 3–5 are active-low green, red and buzzer outputs. The remaining two bits should stay high. The counters `ok_count`, `sos_count` and `pir_count` track accepted button events and raw PIR rising edges after warmup since boot. The top-level `motion_enabled` flag controls whether confirmed movement counts as activity. It defaults to false.
+
 ## Connect and open the console
 
 1. Locate the connector marked **ESP-USB**. With the ESP32 above the modem and the two USB ports facing right, ESP-USB is the upper port. Connect that port to the computer with a USB data cable. [Photo of the board and antenna](../site/assets/bench-board.webp)
@@ -54,7 +60,19 @@ Bench time also advances between commands. During a time jump you can use `state
 
 The processor, USB connection, alarm logic and NVS storage for settings and contacts are real. This firmware simulates the cellular network, SMS, calls, buttons, motion sensor, LED and buzzer. It assumes USB power and does not measure battery charge or signal quality.
 
-The bench has no wall clock. Settings and an active alert survive a restart, but the normal inactivity timer starts again. This test does not cover elapsed time without power or restoring a pause. The `alarm-bench` NVS namespace keeps bench settings separate.
+## Timer recovery without a SIM
+
+The board stores a timer checkpoint alongside the alert state in the `alarm-bench` NVS namespace. It saves the checkpoint every ten real minutes, on a button check-in, at the end of a time jump, and when a reminder, alert or pause starts. A restart restores the saved countdown, including a pause or the time already spent in the reminder. The first boot after upgrading from the old firmware can recover contacts and active alerts. The old format did not record the bench countdown.
+
+The Windows app sends the PC's UTC time once per boot using `clock <Unix milliseconds>`. When both checkpoints have a PC time reference, the board adds the time missing since the last save. Time already counted since boot and virtual time jumps are excluded from this correction. A fresh check-in after boot takes precedence. Keep the PC clock accurate. The `clock_synced` field in a snapshot indicates whether the board has received the time.
+
+Without a PC time reference, a restart can lose up to ten minutes of unsaved progress plus time without power. The board has no independent battery-backed clock. Repeated restarts before synchronization can extend that loss.
+
+## Storage errors
+
+If a settings write fails, the device rejects the change and keeps the previous contacts and thresholds. Repeat the command after storage recovers. If an alert or another state change cannot be saved, monitoring continues. The app shows “Сбой записи. Не отключайте питание.” and `STATUS` includes a warning. Keep power connected. The firmware retries the latest state after 1, 2, 4, 8 and 16 seconds, then every 30 seconds. A new alert or acknowledgment triggers an immediate write. A restart before a successful write restores the last saved state, which may omit a new SOS or bring back a cleared alarm.
+
+## Transport and board profile
 
 The `SmsGateway` interface allows a future A7670E driver to replace the USB message transport. A Wi-Fi path would need its own recipient or service. Sending SMS over the internet requires a gateway account. The [desktop app](../desktop/README.md) has optional one-way forwarding through the PC.
 

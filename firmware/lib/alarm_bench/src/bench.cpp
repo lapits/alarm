@@ -14,6 +14,10 @@ std::string jsonQuote(const std::string& text) {
     return out + "\"";
 }
 namespace {
+bool decimal(const std::string& text, size_t maxDigits) {
+    return !text.empty() && text.size() <= maxDigits && text.find_first_not_of("0123456789") == std::string::npos;
+}
+
 std::string trim(const std::string& value) {
     const auto first = value.find_first_not_of(" \t\r\n");
     if (first == std::string::npos) return {};
@@ -55,12 +59,13 @@ const char* stateName(DeviceState state) {
 }
 }
 
-bool UsbGateway::sendSms(const std::string& to, const std::string& text) {
-    if (!online_) return false;
+SmsResult UsbGateway::startSms(const std::string& to, const std::string& text) {
+    if (!online_) return SmsResult::Failed;
     if (gui) out_.print("@ALARM {\"event\":\"sms\",\"to\":" + jsonQuote(to) +
-        ",\"text\":" + jsonQuote(text) + ",\"accelerated\":" + (accelerated ? "true" : "false") + "}");
+        ",\"text\":" + jsonQuote(text) + ",\"accelerated\":" + (timer.accelerated ? "true" : "false") +
+        ",\"forward_id\":" + jsonQuote(forwardId) + "}");
     out_.print("[ЭМУЛЯЦИЯ SMS -> " + to + "]\n" + text);
-    return true; // сообщение принято эмулятором, оператору связи не передавалось
+    return SmsResult::Accepted; // сообщение принято эмулятором, оператору связи не передавалось
 }
 bool UsbGateway::receiveSms(IncomingSms& out) {
     if (!online_ || inbox_.empty()) return false;
@@ -107,23 +112,33 @@ void LogIndicator::setLed(LedPattern pattern) {
         case LedPattern::LowBattery: name = "низкий заряд"; break;
         case LedPattern::Off: break;
     }
-    out_.print(std::string("[ЭМУЛЯЦИЯ LED] ") + name);
+    out_.print(std::string(panel_ ? "[LED] " : "[ЭМУЛЯЦИЯ LED] ") + name);
 }
 void LogIndicator::setBuzzer(BuzzerPattern pattern) {
     if (pattern == buzzer_) return;
     buzzer_ = pattern;
-    out_.print(std::string("[ЭМУЛЯЦИЯ ЗУММЕРА] ") +
+    out_.print(std::string(panel_ ? "[ЗУММЕР] " : "[ЭМУЛЯЦИЯ ЗУММЕРА] ") +
         (pattern == BuzzerPattern::Off ? "выключен" :
          pattern == BuzzerPattern::PreAlert ? "предтревога" : "напоминание о тревоге"));
 }
 void LogIndicator::beep(Beep kind) {
+    if (panel_) {
+        panel_->beep(kind);
+        out_.print(kind == Beep::Click ? "[PCF8574] OK засчитано" : "[PCF8574] SOS засчитано");
+        return;
+    }
     out_.print(kind == Beep::Click ? "[ЭМУЛЯЦИЯ КНОПКИ] OK засчитано" : "[ЭМУЛЯЦИЯ КНОПКИ] SOS засчитано");
 }
-Bench::Bench(Storage& storage, Console& output)
-    : out_(output), gateway_(output), inputs_(clock_), indicator_(output),
-      device_({clock_, storage, gateway_, inputs_, indicator_, power_, output}) {}
+Bench::Bench(Storage& storage, Console& output, Pcf8574* panel)
+    : out_(output), gateway_(output), inputs_(clock_), panel_(panel), indicator_(output, panel),
+      device_({clock_, storage, gateway_, panel ? static_cast<Inputs&>(*panel) : inputs_,
+               indicator_, power_, output, &gateway_.timer}) {}
 void Bench::begin(ResetReason reason) {
-    out_.print("ALARM USB BENCH v1 — макет без SIM. SMS и звонки только изображаются в консоли.\n"
+    if (panel_) {
+        out_.print("ALARM USB BENCH v1 — PCF8574, без SIM. Перемотка и пересылка выключены.\n"
+                   "Справка: help. Состояние входов и выходов: snapshot.");
+        panel_->poll(now());
+    } else out_.print("ALARM USB BENCH v1 — макет без SIM. SMS и звонки только изображаются в консоли.\n"
                "Время идёт; wait ускоряет его. Кнопки, LED и зуммер эмулируются. Wi-Fi не подключён.\n"
                "Справка: help. Состояние: state.");
     device_.begin(reason);
@@ -136,12 +151,25 @@ void Bench::report() {
     out_.print(std::string("[СОСТОЯНИЕ] ") + stateName(state_));
 }
 void Bench::tick(Millis elapsedMs) {
+    if (elapsedMs > 0) {
+        realMs_ += elapsedMs;
+        if (gateway_.timer.hostUtcMs) *gateway_.timer.hostUtcMs += elapsedMs;
+    }
+    advance(elapsedMs);
+    if (realMs_ >= nextCheckpoint_) {
+        device_.checkpoint();
+        nextCheckpoint_ = realMs_ + Device::kPersistInterval;
+    }
+}
+void Bench::advance(Millis elapsedMs) {
     clock_.advance(elapsedMs);
+    if (panel_) panel_->poll(now());
     if (presence_ && now() >= nextMotion_) {
         inputs_.motionUntil = now() + 2000;
         nextMotion_ = now() + 6000;
     }
     device_.tick();
+    if (panel_) panel_->render(indicator_.led(), indicator_.buzzer());
     report();
 }
 void Bench::accept(char byte) {
@@ -157,6 +185,10 @@ void Bench::accept(char byte) {
         else line_ += byte;
     }
 }
+bool Bench::canArm() {
+    return !panel_ && gateway_.gui && !busy() && !gateway_.timer.accelerated && gateway_.networkRegistered() &&
+        gateway_.inboxEmpty() && !device_.hasQueuedSms() && device_.state() == DeviceState::Monitoring;
+}
 void Bench::command(const std::string& input) {
     if (input.size() > kMaxLine) { out_.print("[ОШИБКА] Строка длиннее 512 байт."); return; }
     const auto line = trim(input);
@@ -165,12 +197,36 @@ void Bench::command(const std::string& input) {
     split(line, head, rest);
     for (char& c : head) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (head == "gui" && rest == "on") {
+        gateway_.forwardId.clear();
         gateway_.gui = true;
         snapshot();
+    } else if (head == "forward") {
+        gateway_.forwardId.clear();
+        if (rest != "off") {
+            if (panel_) out_.print("[ОШИБКА] На стенде PCF8574 пересылка выключена.");
+            else if (decimal(rest, 20) && canArm()) gateway_.forwardId = rest;
+            else out_.print("[ОШИБКА] Пересылка заблокирована. Проверьте сеть, очередь и отметьтесь кнопкой ОК.");
+        }
+        snapshot();
+    } else if (head == "clock") {
+        if (rest.size() == 13 && decimal(rest, 13) && rest >= "1577836800000" && rest < "3155760000000") {
+            Millis stamp = 0;
+            for (char c : rest) stamp = 10 * stamp + (c - '0');
+            device_.syncTimer(stamp);
+        } else out_.print("[ОШИБКА] clock ожидает время UTC в миллисекундах Unix.");
     } else if (head == "snapshot") {
         snapshot();
     } else if (head == "button" && rest == "sos up") {
         inputs_.sosUntil = 0;
+    } else if (panel_ && head == "presence" && rest == "off") {
+        return; // Завершение сеанса старого USB-клиента.
+    } else if (panel_ && (head == "ok" || head == "sos" || head == "motion" ||
+                         head == "button" || head == "presence" || head == "wait")) {
+        out_.print("[ОШИБКА] Физические входы PCF8574. Для имитации и перемотки используйте s3-bench.");
+        return;
+    } else if (panel_ && (head == "help" || head == "?")) {
+        out_.print("PCF8574: state; snapshot; con ADD +70000000001 ADMIN Тест; con MOTION ON|OFF;\n"
+                   "sms +70000000001 OK; net on|off; answer. Все сообщения локальные.");
     } else if (head == "help" || head == "?") {
         out_.print("help; state; ok; sos; motion; wait 24h (s/m/h/d, до 7d); stop;\n"
                    "sms <номер> <текст>; net on|off; answer; con <команда прибора>.\n"
@@ -180,6 +236,7 @@ void Bench::command(const std::string& input) {
     } else if (head == "state") {
         out_.print("[USB-МАКЕТ, БЕЗ SIM] Время макета: " + std::to_string(now() / kSecond) + " с\n" + device_.consoleCommand("STATUS"));
     } else if (head == "stop") {
+        if (busy()) device_.checkpoint();
         remaining_ = 0;
         out_.print("[ВРЕМЯ] Перемотка остановлена; обычное время продолжает идти.");
     } else if (busy()) {
@@ -211,8 +268,14 @@ void Bench::command(const std::string& input) {
         if (!duration(rest, ms)) out_.print("[ОШИБКА] wait 30s / 10m / 24h / 7d, от 1s до 7d.");
         else if (inputs_.okButtonPressed() || inputs_.sosButtonPressed() || inputs_.motionDetected())
             out_.print("[ЗАНЯТ] Дождитесь отпускания виртуальной кнопки/датчика.");
-        else { remaining_ = ms; out_.print("[ВРЕМЯ] Перемотка на " + rest); }
+        else {
+            gateway_.forwardId.clear();
+            gateway_.timer.accelerated = true;
+            remaining_ = ms;
+            out_.print("[ВРЕМЯ] Перемотка на " + rest);
+        }
     } else if (head == "net" && (rest == "on" || rest == "off")) {
+        if (rest == "off") gateway_.forwardId.clear();
         gateway_.setOnline(rest == "on");
         out_.print("[ЭМУЛЯЦИЯ СЕТИ] " + rest);
     } else if (head == "answer" && rest.empty()) {
@@ -223,14 +286,15 @@ void Bench::command(const std::string& input) {
 }
 void Bench::pump() {
     if (!busy()) return;
-    gateway_.accelerated = true;
     for (int i = 0; i < 100 && remaining_ > 0; ++i) {
         const auto step = std::min<Millis>(kSecond, remaining_);
         remaining_ -= step;
-        tick(step);
+        advance(step);
     }
-    gateway_.accelerated = false;
-    if (!busy()) out_.print("[ВРЕМЯ] Готово");
+    if (!busy()) {
+        device_.checkpoint();
+        out_.print("[ВРЕМЯ] Готово");
+    }
 }
 
 void Bench::snapshot() {
@@ -243,12 +307,27 @@ void Bench::snapshot() {
             ",\"admin\":" + (c.admin ? "true" : "false") + "}";
     }
     contacts += ']';
+    std::string io;
+    if (panel_) {
+        io = ",\"pcf8574\":{\"address\":" + std::to_string(panel_->address()) +
+             ",\"online\":" + (panel_->valid() ? "true" : "false") +
+             ",\"pir_ready\":" + (panel_->pirReady() ? "true" : "false") +
+             ",\"ok_count\":" + std::to_string(panel_->okCount()) +
+             ",\"sos_count\":" + std::to_string(panel_->sosCount()) +
+             ",\"pir_count\":" + std::to_string(panel_->pirCount()) +
+             ",\"port\":" + (panel_->valid() ? std::to_string(panel_->sample()) : "null") + "}";
+    }
     out_.print("@ALARM {\"event\":\"snapshot\",\"protocol\":1,\"mode\":\"usb-bench\",\"state\":" +
         std::to_string(static_cast<int>(device_.state())) + ",\"now_ms\":" + std::to_string(now()) +
         ",\"since_activity_ms\":" + std::to_string(s.sinceActivity) +
         ",\"remaining_ms\":" + std::to_string(s.untilPreAlert.value_or(
             device_.state() == DeviceState::PreAlert ? device_.preAlertRemaining() : s.pauseRemaining)) +
         ",\"acked\":" + (device_.alerts().acked() ? "true" : "false") +
+        ",\"state_write_failed\":" + (s.stateWriteFailed ? "true" : "false") +
+        ",\"clock_synced\":" + (gateway_.timer.hostUtcMs ? "true" : "false") +
+        ",\"can_arm\":" + (canArm() ? "true" : "false") +
+        ",\"accelerated\":" + (gateway_.timer.accelerated ? "true" : "false") +
+        ",\"forward_id\":" + jsonQuote(gateway_.forwardId) +
         ",\"network\":" + (gateway_.networkRegistered() ? "true" : "false") +
         ",\"busy\":" + (busy() ? "true" : "false") +
         ",\"presence\":" + (presence_ ? "true" : "false") +
@@ -257,6 +336,6 @@ void Bench::snapshot() {
         ",\"led\":" + std::to_string(static_cast<int>(indicator_.led())) +
         ",\"buzzer\":" + std::to_string(static_cast<int>(indicator_.buzzer())) +
         ",\"timeout_hours\":" + std::to_string(settings.timeoutHours) +
-        ",\"grace_minutes\":" + std::to_string(settings.graceMinutes) + ",\"contacts\":" + contacts + "}");
+        ",\"grace_minutes\":" + std::to_string(settings.graceMinutes) + io + ",\"contacts\":" + contacts + "}");
 }
 } // namespace alarmbench

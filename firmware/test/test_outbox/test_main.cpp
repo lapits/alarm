@@ -114,8 +114,68 @@ void test_drop_removes_pending_kind() {
     TEST_ASSERT_TRUE(box.hasPending(MsgKind::Reply));
 }
 
+void test_pending_send_starts_once_and_retries_only_after_failure() {
+    Outbox box;
+    FakeGateway gw;
+    gw.holdSend = true;
+    gw.sendResults = {false, true};
+    box.push("+1", "first", MsgKind::AlertRound);
+    TEST_ASSERT_TRUE(box.process(0, gw) == SmsResult::Pending);
+    for (int i = 1; i < 1000; ++i) box.process(i, gw);
+    TEST_ASSERT_TRUE(box.sending());
+    TEST_ASSERT_EQUAL(1, gw.sendAttempts);
+    gw.holdSend = false;
+    TEST_ASSERT_TRUE(box.process(5 * kSecond, gw) == SmsResult::Failed);
+    TEST_ASSERT_FALSE(box.sending());
+    box.process(kMinute, gw);
+    TEST_ASSERT_EQUAL(1, gw.sendAttempts);
+    TEST_ASSERT_TRUE(box.process(kMinute + 5 * kSecond, gw) == SmsResult::Accepted);
+    TEST_ASSERT_EQUAL(1, gw.sent.size());
+    TEST_ASSERT_EQUAL(0, box.size());
+}
+
+void test_stalled_send_times_out_even_offline_and_does_not_duplicate() {
+    Outbox box;
+    FakeGateway gw;
+    gw.holdSend = true;
+    box.push("+1", "old", MsgKind::Service);
+    box.process(0, gw);
+    box.push("+2", "SOS", MsgKind::AlertRound);
+    gw.network = false;
+    TEST_ASSERT_TRUE(box.process(Outbox::kSendTimeout - 1, gw) == SmsResult::Pending);
+    TEST_ASSERT_TRUE(box.process(Outbox::kSendTimeout, gw) == SmsResult::Unknown);
+    TEST_ASSERT_EQUAL(1, gw.cancellations);
+    TEST_ASSERT_FALSE(box.sending());
+    gw.network = true;
+    gw.holdSend = false;
+    box.process(kMinute, gw);
+    box.process(2 * kMinute, gw);
+    TEST_ASSERT_EQUAL(2, gw.sendAttempts);
+    TEST_ASSERT_EQUAL(1, gw.sent.size());
+    TEST_ASSERT_EQUAL_STRING("SOS", gw.sent[0].text.c_str());
+}
+
+void test_replaced_round_cancels_only_the_old_operation() {
+    Outbox box;
+    FakeGateway gw;
+    gw.holdSend = true;
+    box.push("+1", "old", MsgKind::AlertRound);
+    box.process(0, gw);
+    box.drop(MsgKind::AlertRound);
+    box.push("+1", "new", MsgKind::AlertRound);
+    gw.holdSend = false;
+    box.process(1, gw);
+    TEST_ASSERT_EQUAL(1, gw.cancellations);
+    box.process(2, gw);
+    TEST_ASSERT_EQUAL(1, gw.sent.size());
+    TEST_ASSERT_EQUAL_STRING("new", gw.sent[0].text.c_str());
+}
+
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(test_pending_send_starts_once_and_retries_only_after_failure);
+    RUN_TEST(test_stalled_send_times_out_even_offline_and_does_not_duplicate);
+    RUN_TEST(test_replaced_round_cancels_only_the_old_operation);
     RUN_TEST(test_temporary_failure_delivers_once);
     RUN_TEST(test_gives_up_after_three_retries);
     RUN_TEST(test_no_network_holds_messages_and_sends_alerts_first);

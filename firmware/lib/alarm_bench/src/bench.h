@@ -2,6 +2,7 @@
 
 #include <deque>
 #include "alarm/device.h"
+#include "pcf8574.h"
 
 // Без Arduino, модема и сетевых библиотек: этот же макет проверяется native-тестами.
 namespace alarmbench {
@@ -23,7 +24,9 @@ public:
     explicit UsbGateway(Console& output) : out_(output) {}
     bool networkRegistered() override { return online_; }
     int signalPercent() override { return -1; }  // реальный сигнал не измеряем
-    bool sendSms(const std::string& to, const std::string& text) override;
+    SmsResult startSms(const std::string& to, const std::string& text) override;
+    SmsResult pollSms() override { return SmsResult::Unknown; }  // USB всегда завершает сразу
+    void cancelSms() override {}
     bool receiveSms(IncomingSms& out) override;
     bool dial(const std::string& to) override;
     CallStatus callStatus() override { return call_; }
@@ -32,7 +35,9 @@ public:
     void setOnline(bool online);
     bool answer();
     bool gui = false;
-    bool accelerated = false;
+    bool inboxEmpty() const { return inbox_.empty(); }
+    std::string forwardId;
+    Device::TimerSource timer;
 private:
     Console& out_;
     std::deque<IncomingSms> inbox_;
@@ -53,7 +58,7 @@ private:
 
 class LogIndicator final : public Indicator {
 public:
-    explicit LogIndicator(Console& out) : out_(out) {}
+    LogIndicator(Console& out, Pcf8574* panel) : out_(out), panel_(panel) {}
     void setLed(LedPattern pattern) override;
     void setBuzzer(BuzzerPattern pattern) override;
     void beep(Beep kind) override;
@@ -61,6 +66,7 @@ public:
     BuzzerPattern buzzer() const { return buzzer_; }
 private:
     Console& out_;
+    Pcf8574* panel_;
     LedPattern led_ = LedPattern::Off;
     BuzzerPattern buzzer_ = BuzzerPattern::Off;
 };
@@ -74,7 +80,7 @@ public:
 class Bench {
 public:
     static constexpr size_t kMaxLine = 512;
-    Bench(Storage& storage, Console& output);
+    Bench(Storage& storage, Console& output, Pcf8574* panel = nullptr);
     void begin(ResetReason reason = ResetReason::PowerOn);
     void tick(Millis elapsedMs);
     void accept(char byte); // CR, LF, CRLF; слишком длинная строка отбрасывается целиком
@@ -90,6 +96,7 @@ private:
     BenchClock clock_;
     UsbGateway gateway_;
     BenchInputs inputs_;
+    Pcf8574* panel_;
     LogIndicator indicator_;
     UsbPower power_;
     Device device_;
@@ -99,6 +106,10 @@ private:
     DeviceState state_ = DeviceState::Unconfigured;
     bool presence_ = false;
     Millis nextMotion_ = 0;
+    Millis realMs_ = 0;
+    Millis nextCheckpoint_ = Device::kPersistInterval;
+    bool canArm();
+    void advance(Millis elapsedMs);
     void report();
 };
 } // namespace alarmbench

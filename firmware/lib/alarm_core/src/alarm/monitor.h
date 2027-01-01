@@ -102,6 +102,12 @@ public:
     // Восстановление после перезапуска посреди тревоги неактивности.
     void markTimedOut() { phase_ = MonitorPhase::TimedOut; }
 
+    Millis preAlertStart() const { return preAlertStart_; }
+    void restorePreAlert(Millis start) {
+        phase_ = MonitorPhase::PreAlert;
+        preAlertStart_ = start;
+    }
+
     MonitorPhase phase() const { return phase_; }
     Millis reference() const { return reference_; }
     Millis pauseEnd() const { return pauseEnd_; }
