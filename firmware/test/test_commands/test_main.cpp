@@ -32,7 +32,14 @@ public:
         ++resumeCalls;
         return "RESUME-REPLY";
     }
-    void settingsChanged() override { ++changes; }
+    explicit FakeHost(Settings& settings) : current(settings) {}
+    bool applySettings(const Settings& next) override {
+        current = next;
+        ++changes;
+        return true;
+    }
+
+    Settings& current;
 
     int statusCalls = 0;
     int testCalls = 0;
@@ -63,7 +70,7 @@ void setUp() {
     settings = Settings();
     settings.contacts.push_back({kAdmin, "Alex", true});
     settings.contacts.push_back({kUser, "", false});
-    host = new FakeHost();
+    host = new FakeHost(settings);
     proc = new CommandProcessor(settings, *host);
 }
 

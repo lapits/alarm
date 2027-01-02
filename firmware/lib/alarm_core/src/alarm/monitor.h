@@ -102,6 +102,12 @@ public:
     // Restore an inactivity alert that was active at restart.
     void markTimedOut() { phase_ = MonitorPhase::TimedOut; }
 
+    Millis preAlertStart() const { return preAlertStart_; }
+    void restorePreAlert(Millis start) {
+        phase_ = MonitorPhase::PreAlert;
+        preAlertStart_ = start;
+    }
+
     MonitorPhase phase() const { return phase_; }
     Millis reference() const { return reference_; }
     Millis pauseEnd() const { return pauseEnd_; }
@@ -109,6 +115,10 @@ public:
     Millis untilPreAlert(Millis now) const {
         Millis left = threshold_ - (now - reference_);
         return left > 0 ? left : 0;
+    }
+    Millis untilAlarm(Millis now) const {
+        const auto left = preAlertStart_ + grace_ - now;
+        return phase_ == MonitorPhase::PreAlert && left > 0 ? left : 0;
     }
 
 private:

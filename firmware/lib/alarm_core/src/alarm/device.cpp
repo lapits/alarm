@@ -1,5 +1,7 @@
 #include "alarm/device.h"
 
+#include <algorithm>
+
 #include "alarm/indication.h"
 
 namespace alarmcore {
@@ -21,6 +23,11 @@ void Device::begin(ResetReason reason) {
     if (settings_.configured()) {
         alerts_.restore(saved_, now);
         if (alerts_.active() && alerts_.type() == AlertType::Inactivity) monitor_.markTimedOut();
+        if (p_.timer && saved_.timer) {
+            bootTimer_ = saved_.timer;
+            p_.timer->accelerated = bootTimer_->accelerated;
+            restoreTimer(*bootTimer_, 0);
+        }
         sendToAdmins(msg::boot(settings_.deviceName, reason, statusInfo()), MsgKind::Service);
     } else {
         p_.console.print(msg::consoleUnconfigured());
@@ -40,10 +47,12 @@ void Device::tick() {
 
     alerts_.tick(now);
     if (settings_.configured()) tickHealth(now);
-    if (!alerts_.calling()) outbox_.process(now, p_.gateway);  // the modem is busy during a call
     if (alerts_.consumeChanged()) persist(true);
-
-    if (persistDirty_ && now - lastPersist_ >= kPersistInterval) writeState(now);
+    if (nextPersist_ && now >= *nextPersist_) writeState(now);
+    if (!alerts_.calling()) {
+        if (outbox_.process(now, p_.gateway) == SmsResult::Unknown)
+            p_.console.print("SMS outcome unknown. The device will not retry this attempt.");
+    }
     updateIndicator();
 }
 
@@ -72,9 +81,22 @@ DeviceState Device::state() const {
 // --- Inputs and monitoring ---
 
 void Device::pollInputs(Millis now) {
+    if (!p_.inputs.valid()) {
+        okButton_ = OkButton{};
+        sosButton_ = SosButton{};
+        motion_ = MotionDetector{};
+        return;
+    }
+    if (!p_.inputs.fresh()) return;
     if (okButton_.update(p_.inputs.okButtonPressed(), now)) onOkPress(now);
     if (sosButton_.update(p_.inputs.sosButtonPressed(), now)) onSos(now);
-    if (motion_.update(p_.inputs.motionDetected(), now)) onMotion(now);
+    const bool raw = p_.inputs.motionDetected();
+    if (!settings_.motionSensor || !settings_.configured()) {
+        waitForPirLow_ = raw;
+        return;
+    }
+    if (!raw) waitForPirLow_ = false;
+    if (!waitForPirLow_ && motion_.update(raw, now)) registerActivity(now);
 }
 
 void Device::onSos(Millis now) {
@@ -88,22 +110,18 @@ void Device::onOkPress(Millis now) {
     if (!settings_.configured()) return;
     touchedSinceBoot_ = true;
     // A check-in always counts as activity and ends a pause.
-    if (monitor_.resume(now)) persist(true);
-    registerActivity(now);
+    const bool resumed = monitor_.resume(now);
+    if (p_.timer) p_.timer->accelerated = false;
+    registerActivity(now, resumed || p_.timer != nullptr);
 }
 
-void Device::onMotion(Millis now) {
-    if (!settings_.configured() || !settings_.motionSensor) return;
-    registerActivity(now);
-}
-
-void Device::registerActivity(Millis now) {
+void Device::registerActivity(Millis now, bool immediate) {
     if (monitor_.phase() == MonitorPhase::Paused) return;
     touchedSinceBoot_ = true;
     lastActivity_ = now;
     handleMonitorEvent(monitor_.activity(now), now);
     alerts_.onActivity(msg::alertClear(settings_.deviceName, utcAt(now), p_.clock.tzOffsetMinutes()));
-    persist(false);
+    persist(immediate);
 }
 
 void Device::handleMonitorEvent(MonitorEvent ev, Millis now) {
@@ -114,8 +132,10 @@ void Device::handleMonitorEvent(MonitorEvent ev, Millis now) {
         case MonitorEvent::InactivityTimeout:
             alerts_.raise(AlertType::Inactivity, now);
             break;
-        case MonitorEvent::None:
         case MonitorEvent::PreAlertStarted:
+            if (p_.timer) persist(true);
+            break;
+        case MonitorEvent::None:
         case MonitorEvent::PreAlertCancelled:
             break;
     }
@@ -198,17 +218,60 @@ void Device::tryRestore(Millis now) {
     if (ref) monitor_.restoreReference(monoAt(*ref));
 }
 
+void Device::restoreTimer(const TimerCheckpoint& t, Millis gap) {
+    const auto now = p_.clock.monoMs();
+    if (t.inactive) lastActivity_ = -*t.inactive - gap;
+    if (monitor_.phase() == MonitorPhase::TimedOut) return;
+    monitor_.start(-t.elapsed - gap);
+    if (t.pauseLeft) {
+        const auto end = *t.pauseLeft - gap;
+        if (end > now) monitor_.pause(now, end - now);
+        else monitor_.start(end);
+    } else if (t.preAlertElapsed) {
+        monitor_.restorePreAlert(-*t.preAlertElapsed - gap);
+    }
+}
+
+void Device::syncTimer(Millis hostUtcMs) {
+    if (!p_.timer || p_.timer->hostUtcMs) return;
+    p_.timer->hostUtcMs = hostUtcMs;
+    // Only account for missed time. The timer has been running since startup.
+    if (bootTimer_ && bootTimer_->hostUtcMs && !touchedSinceBoot_) {
+        const auto gap = hostUtcMs - *bootTimer_->hostUtcMs - p_.clock.monoMs();
+        if (gap > 0) restoreTimer(*bootTimer_, gap);
+    }
+    bootTimer_.reset();
+    checkpoint();
+}
+
+void Device::checkpoint() {
+    if (p_.timer && settings_.configured() && !retryDelay_) persist(true);
+}
+
 void Device::persist(bool force) {
     Millis now = p_.clock.monoMs();
-    if (!force && everPersisted_ && now - lastPersist_ < kPersistInterval) {
-        persistDirty_ = true;
-        return;
+    if (!force) {
+        if (nextPersist_) return;  // activity never delays a scheduled write
+        if (now - lastPersist_ < kPersistInterval) {
+            nextPersist_ = lastPersist_ + kPersistInterval;
+            return;
+        }
     }
     writeState(now);
 }
 
 void Device::writeState(Millis now) {
     PersistedState s = saved_;
+    if (p_.timer) {
+        TimerCheckpoint t;
+        t.elapsed = now - monitor_.reference();
+        if (lastActivity_) t.inactive = now - *lastActivity_;
+        if (monitor_.phase() == MonitorPhase::Paused) t.pauseLeft = std::max<Millis>(0, monitor_.pauseEnd() - now);
+        if (monitor_.phase() == MonitorPhase::PreAlert) t.preAlertElapsed = now - monitor_.preAlertStart();
+        t.hostUtcMs = p_.timer->hostUtcMs;
+        t.accelerated = p_.timer->accelerated;
+        s.timer = t;
+    }
     if (wallOffset_) {
         // Without wall time we cannot recalculate timestamps. Keep the previous, earlier values.
         s.referenceUtc = utcAt(monitor_.reference());
@@ -217,25 +280,35 @@ void Device::writeState(Millis now) {
     }
     alerts_.fillState(s);
     s.lastHeartbeatDay = health_.lastHeartbeatDay();
-    saveState(p_.storage, s);
+    if (!saveState(p_.storage, s)) {
+        // Take a fresh snapshot on retry in case someone acknowledged SOS during the failure.
+        if (!retryDelay_) p_.console.print(msg::stateWriteWarning());
+        retryDelay_ = retryDelay_ ? std::min(2 * retryDelay_, 30 * kSecond) : kSecond;
+        nextPersist_ = now + retryDelay_;
+        return;
+    }
+    if (retryDelay_) p_.console.print("Storage recovered. State saved.");
     saved_ = s;
-    everPersisted_ = true;
-    persistDirty_ = false;
+    retryDelay_ = 0;
+    nextPersist_.reset();
     lastPersist_ = now;
+}
+
+std::string Device::stateReply(const std::string& reply) const {
+    return retryDelay_ ? reply + " " + msg::stateWriteWarning() : reply;
 }
 
 // --- SMS and indicators ---
 
 void Device::handleIncomingSms() {
     IncomingSms in;
-    while (p_.gateway.receiveSms(in)) {
-        auto reply = commands_.handleSms(in.sender, in.text);
-        if (!reply) {
-            p_.console.print(msg::consoleIgnoredSms(in.sender));
-            continue;
-        }
-        outbox_.push(in.sender, *reply, MsgKind::Reply);
+    if (!p_.gateway.receiveSms(in)) return;
+    auto reply = commands_.handleSms(in.sender, in.text);
+    if (!reply) {
+        p_.console.print(msg::consoleIgnoredSms(in.sender));
+        return;
     }
+    outbox_.push(in.sender, *reply, MsgKind::Reply);
 }
 
 void Device::updateIndicator() {
@@ -251,6 +324,7 @@ msg::StatusInfo Device::statusInfo() const {
     s.deviceName = settings_.deviceName;
     s.state = state();
     s.alertAcked = alerts_.acked();
+    s.stateWriteFailed = retryDelay_ != 0;
     s.tz = p_.clock.tzOffsetMinutes();
     Millis last = lastActivity_.value_or(monitor_.reference());
     s.sinceActivity = now - last;
@@ -285,11 +359,10 @@ std::string Device::acknowledge(const CommandSource& src) {
     std::string reply = alerts_.acknowledge(src);
     // Acknowledging SOS restarts monitoring with the full timeout,
     // even if the grace period had already expired. Otherwise, inactivity could never trigger again.
-    if (!alerts_.active() && monitor_.phase() == MonitorPhase::TimedOut) {
+    if (!alerts_.active() && monitor_.phase() == MonitorPhase::TimedOut)
         monitor_.start(p_.clock.monoMs());
-        persist(true);
-    }
-    return reply;
+    if (alerts_.consumeChanged()) persist(true);
+    return stateReply(reply);
 }
 
 std::string Device::sendTest() {
@@ -302,7 +375,7 @@ std::string Device::pause(Millis duration) {
     touchedSinceBoot_ = true;
     monitor_.pause(now, duration);
     persist(true);
-    return msg::pauseSet(utcAt(now + duration), duration, p_.clock.tzOffsetMinutes());
+    return stateReply(msg::pauseSet(utcAt(now + duration), duration, p_.clock.tzOffsetMinutes()));
 }
 
 std::string Device::resume() {
@@ -310,11 +383,14 @@ std::string Device::resume() {
     if (!monitor_.resume(now)) return msg::notPaused();
     touchedSinceBoot_ = true;
     persist(true);
-    return msg::resumed(monitor_.untilPreAlert(now));
+    return stateReply(msg::resumed(monitor_.untilPreAlert(now)));
 }
 
-void Device::settingsChanged() {
-    saveSettings(p_.storage, settings_);
+bool Device::applySettings(const Settings& next) {
+    if (!saveSettings(p_.storage, next)) return false;
+    if (next.motionSensor != settings_.motionSensor || next.configured() != settings_.configured())
+        motion_ = MotionDetector{};
+    settings_ = next;
     monitor_.setLimits(settings_.timeoutMs(), settings_.graceMs());
     // The first administrator starts monitoring with the full timeout.
     if (settings_.configured() && !monitoringActive_) {
@@ -324,6 +400,7 @@ void Device::settingsChanged() {
         touchedSinceBoot_ = true;
         persist(true);
     }
+    return true;
 }
 
 }  // namespace alarmcore

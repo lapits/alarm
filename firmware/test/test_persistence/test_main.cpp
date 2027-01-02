@@ -135,8 +135,57 @@ void test_state_changes_are_saved_immediately() {
     TEST_ASSERT_EQUAL(before + 2, rig->storage.saveCount["state"]);
 }
 
+void test_sos_retries_after_write_error_and_survives_reboot() {
+    rig->clock.clearUtc();
+    rig->reboot(0);
+    rig->storage.failWrites = true;
+    int before = rig->storage.attempts[kStateKey];
+    rig->holdSos(2200);
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::AlertSos);
+    TEST_ASSERT_TRUE(rig->dev->snapshot().stateWriteFailed);
+    TEST_ASSERT_TRUE(contains(rig->console_("STATUS"), "State not saved"));
+    TEST_ASSERT_TRUE(rig->countTo(kAdminPhone, "SOS!") > 0);
+    rig->runFor(4 * kSecond, 1);
+    TEST_ASSERT_EQUAL(before + 3, rig->storage.attempts[kStateKey]); // 0, 1, 3 s
+    rig->storage.failWrites = false;
+    rig->runFor(4 * kSecond);
+    TEST_ASSERT_FALSE(rig->dev->snapshot().stateWriteFailed);
+    TEST_ASSERT_TRUE(rig->console.contains("Storage recovered"));
+    rig->reboot(0);
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::AlertSos);
+}
+
+void test_retry_saves_latest_ack_instead_of_stale_sos() {
+    rig->holdSos(2200);
+    TEST_ASSERT_TRUE(loadState(rig->storage).alertActive);
+    rig->storage.failWrites = true;
+    TEST_ASSERT_TRUE(contains(rig->console_("OK"), "State not saved"));
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Monitoring);
+    TEST_ASSERT_TRUE(loadState(rig->storage).alertActive);
+    rig->storage.failWrites = false;
+    rig->runFor(kSecond, 10);
+    TEST_ASSERT_FALSE(loadState(rig->storage).alertActive);
+    rig->reboot(0);
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Monitoring);
+}
+
+void test_new_sos_bypasses_backoff_and_cancels_pending_retry() {
+    rig->storage.failWrites = true;
+    TEST_ASSERT_TRUE(contains(rig->console_("PAUSE 3h"), "State not saved"));
+    rig->runFor(16 * kSecond);
+    rig->storage.failWrites = false;
+    int before = rig->storage.saveCount[kStateKey];
+    rig->holdSos(2200);
+    TEST_ASSERT_TRUE(loadState(rig->storage).alertActive);
+    rig->runFor(20 * kSecond);
+    TEST_ASSERT_EQUAL(before + 1, rig->storage.saveCount[kStateKey]);
+}
+
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(test_sos_retries_after_write_error_and_survives_reboot);
+    RUN_TEST(test_retry_saves_latest_ack_instead_of_stale_sos);
+    RUN_TEST(test_new_sos_bypasses_backoff_and_cancels_pending_retry);
     RUN_TEST(test_reboot_with_time_restores_countdown);
     RUN_TEST(test_offline_time_counts_too);
     RUN_TEST(test_reboot_overdue_goes_to_prealert);

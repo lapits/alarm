@@ -81,7 +81,8 @@ void Alerts::tick(Millis now) {
     if (active_ && !acked_ && now >= nextRound_) sendRound(now);
 
     // Start calling once this round's messages have been sent. The modem cannot do both at once.
-    if (callPending_ && !calls_.active() && !outbox_.hasPending(MsgKind::AlertRound) && gateway_.networkRegistered()) {
+    if (callPending_ && !calls_.active() && !outbox_.sending() &&
+        !outbox_.hasPending(MsgKind::AlertRound) && gateway_.networkRegistered()) {
         std::vector<std::string> phones;
         for (const auto& c : settings_.contacts) phones.push_back(c.phone);
         calls_.start(phones);

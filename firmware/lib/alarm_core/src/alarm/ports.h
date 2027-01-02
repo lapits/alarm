@@ -52,16 +52,25 @@ enum class CallStatus {
     Ended,     // call ended (hang-up, busy, no answer or error)
 };
 
-// Cellular modem for SMS, calls and network status.
+enum class SmsResult {
+    Pending,   // operation in progress
+    Accepted,  // gateway accepted the message, delivery unconfirmed
+    Failed,    // definitely rejected, safe to retry
+    Unknown,   // retrying may create a duplicate
+};
+
+// All methods return without waiting for the network.
 class SmsGateway {
 public:
     virtual ~SmsGateway() = default;
     virtual bool networkRegistered() = 0;
     // Signal strength from 0 to 100 percent, or -1 if unknown.
     virtual int signalPercent() = 0;
-    // Send an SMS using UTF-8. The modem handles segmentation of long messages.
-    // Blocks until the modem responds. Return true if the send was confirmed.
-    virtual bool sendSms(const std::string& to, const std::string& text) = 0;
+    // One operation at a time. While pending, the gateway keeps its own copy of the data.
+    virtual SmsResult startSms(const std::string& to, const std::string& text) = 0;
+    virtual SmsResult pollSms() = 0;
+    // Release the operation. A late response must never be assigned to the next send.
+    virtual void cancelSms() = 0;
     // Read one incoming SMS if available.
     virtual bool receiveSms(IncomingSms& out) = 0;
     virtual bool dial(const std::string& to) = 0;
@@ -73,6 +82,10 @@ public:
 class Inputs {
 public:
     virtual ~Inputs() = default;
+    // On disconnect, both the level and continuity of a previous press become unknown.
+    virtual bool valid() const { return true; }
+    // Only a fresh reading can confirm a hold. Reusing a previous sample cannot.
+    virtual bool fresh() const { return true; }
     virtual bool okButtonPressed() = 0;
     virtual bool sosButtonPressed() = 0;
     virtual bool motionDetected() = 0;

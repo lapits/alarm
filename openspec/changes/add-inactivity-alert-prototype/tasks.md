@@ -42,12 +42,20 @@
 
 ## 6. Stage 2 · Hardware and breadboard
 
-- [ ] 6.1 Document the ESP32 and A7670E board (LilyGO T-A7670E or equivalent), protected 18650 cell, illuminated green button, guarded red button, active buzzer, transistor, AM312 PIR, divider resistors and USB power supply in `hardware/bom.md`. Check each part against D1, D8 and D9 in `design.md`.
+- [ ] 6.1 Document the ESP32 and A7670E board (LilyGO T-A7670E-S3-Standard or equivalent), 18650 cell, illuminated green button, guarded red button, active buzzer, transistor, AM312 PIR, divider resistors and USB power supply in `hardware/bom.md`. Check each part against D1, D8 and D9 in `design.md`.
 - [ ] 6.2 Test the SIM in a regular phone at the installation site. Verify incoming and outgoing texts and calls.
-- [ ] 6.3 Document pin assignments in `hardware/wiring.md` for the buttons, buzzer, LED, PIR, 5 V detection divider and battery voltage divider. Check the manufacturer’s pinout for conflicts with modem, PSRAM and strapping pins.
+- [ ] 6.3 Document pin assignments in `hardware/wiring.md` for the buttons, buzzer, LED, PIR, 5 V detection divider and onboard battery voltage input. Check the manufacturer’s pinout for conflicts with modem, PSRAM and strapping pins.
 - [ ] 6.4 Assemble the solderless breadboard and run a separate diagnostic sketch for each peripheral. Verify button readings, buzzer and LED operation, PIR triggers and plausible ADC voltages.
 
 ## 7. Stage 2 · Drivers (HAL) and integration
+
+### Interim test without a SIM (added 15 November 2026)
+
+- [x] Build a USB bench around the core with simulated messages, buttons and indicators, NVS and time skip commands. Run native tests.
+- [x] Build the ESP32-S3 profile, back up factory flash, install the bench and verify scenarios on the board over USB. See `hardware/usb-bench-check.md`.
+- [x] Document startup and limitations in `docs/usb-bench.md`. Live SMS, phone calls, Wi-Fi and external peripherals remain for later stages.
+
+### Full hardware abstraction layer
 
 - [ ] 7.1 Implement modem startup, registration, NITZ time, UCS2 SMS including long messages, notification-driven reception with deletion after reading and signal strength. Send and receive a live SMS with a console debug command and verify Cyrillic rendering.
 - [ ] 7.2 Implement dialing, answer and timeout detection and hang-up. Call a test phone and verify classification of answered and unanswered calls.

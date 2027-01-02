@@ -1,0 +1,21 @@
+First connection illustrations
+
+Run .\hardware\draw-first-connection.ps1 in Windows PowerShell to generate both PNG files.
+The generator draws the diagrams from simple shapes. It reads no photographs.
+
+first-connection.png
+Show the order of connections for a USB bench test. With power disconnected, align
+the LTE antenna plug directly over its socket. Stop if it resists. Next, connect
+a USB data cable between ESP-USB and a computer. Leave the SIM and battery out.
+
+first-connection-annotated.png
+Show a simplified front view of the LILYGO T-A7670E-S3-Standard with its ESP32-S3
+at the top and A7670E modem at the bottom. Place two USB-C ports on the right.
+Highlight the upper ESP-USB port in blue. Leave the lower MODEM-USB port and
+the GNSS socket below it unhighlighted. The orange ring belongs around the LTE
+socket beneath the modem, between the two lower mounting holes.
+
+Accuracy and privacy
+Match the printed board labels. Keep all connector faces visible and identify
+every socket with text as well as color. Omit all photographs, serial numbers,
+equipment identifiers, barcodes, QR codes and shipping labels.

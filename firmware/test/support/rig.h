@@ -41,6 +41,7 @@ struct Rig {
 
     // Restart with storage intact and reset the monotonic clock.
     void reboot(Millis offline, alarmcore::ResetReason reason = alarmcore::ResetReason::PowerOn) {
+        gw.pending.reset();
         auto utc = clock.utcSeconds();
         clock.setMono(0);
         if (utc)

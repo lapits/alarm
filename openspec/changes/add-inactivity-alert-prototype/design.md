@@ -5,7 +5,7 @@
 At the start of this project there was no code, hardware or existing specification. The “Why” section of `proposal.md` explains the motivation. The requirements live in `specs/`. Three constraints guide the design.
 
 - One person is building a prototype for personal use. Readily available components, minimal soldering and the ability to debug without hardware matter.
-- The device must work without internet access or Wi-Fi in the resident’s home. The cellular network and SMS provide the only external channel.
+- The device must work without internet access or Wi-Fi in the resident’s home. Cellular service and SMS provide the primary channel. On 15 November 2026 the team decided to test the core on the board without a SIM first, using a USB message emulator. A later phase should add a Wi-Fi notification channel.
 - Work proceeds in stages from software to hardware to trials. It must be possible to test the entire core on a PC before the board is available.
 
 ## Goals / Non-Goals
@@ -17,7 +17,7 @@ At the start of this project there was no code, hardware or existing specificati
 - Retention of settings and countdown state across restarts and power and network outages.
 
 **Non-Goals**
-- A mobile app, a cloud server, a web interface or Wi-Fi configuration.
+- A mobile app, a dedicated cloud server, a web interface or Wi-Fi configuration. A later change may add Wi-Fi notifications. The choice of service remains open.
 - A wearable version, GPS, fall detection with an accelerometer or voice messages during calls.
 - A custom PCB, certification or volume production.
 - PINs or encryption to protect SMS commands against sender spoofing. This prototype relies on checking the sender number.
@@ -26,10 +26,14 @@ At the start of this project there was no code, hardware or existing specificati
 ## Decisions
 
 ### D1. ESP32 with an A7670E LTE Cat-1 modem and 2G fallback
-Use a ready-made board such as the LilyGO T-A7670E with an ESP32, an A7670E modem, a SIM slot, an 18650 holder and a Li-ion charger.
+The LilyGO T-A7670E-S3-Standard integrates an ESP32-S3, an A7670E-FASE modem, a SIM slot, an 18650 holder with battery protection (BMS) and a Li-ion charger.
+
+- *Board choice.* LilyGO documents seamless USB-to-battery switching on the Standard series. A LilyGO developer reported in issue 238 of LilyGo-Modem-Series that the ESP32-WROVER T-A7670E resets when USB power is lost. Switching without a restart matters for reporting power failures. Unused camera pins also provide additional I/O.
+- *Alternative modem.* LilyGO lists the A7670G-LLSE on the same board as supporting SMS, calls and more frequency bands.
 
 - *Rationale.* Support for SMS and calls on LTE and 2G allows continued operation after a 2G shutdown. The onboard charger and battery holder reduce soldering.
 - *ESP32 with SIM800L.* This option has many examples but requires 2G and a supply that can handle current peaks of up to 2 A. The risk of 2G shutdown rules it out.
+- *Arduino Uno or Mega with a GSM shield.* Preinstalled connectors save little work because the buttons and sensors need the same wiring. Common shields support only 2G, the battery and charger require a separate assembly, and fitting the C++17 core in 2–8 KB of RAM would require a rewrite. This option was rejected.
 - *Wi-Fi and a Telegram bot.* This option works without a SIM. The resident may lack Wi-Fi and a router may shut down before the device during a power outage, ruling it out as the primary channel.
 - *STM32 or nRF with a separate modem.* Finer control over energy use would require more development work than the prototype can justify.
 
@@ -78,8 +82,8 @@ The state machine uses `UNCONFIGURED → MONITORING ⇄ PRE_ALERT → ALERT(INAC
 Alerts and all-clear messages take priority over command replies, which in turn take priority over power, startup and heartbeat notifications. Allow up to three attempts per recipient at least a minute apart. Hold outgoing messages while offline. Evict service notifications first when the bounded queue fills.
 
 ### D8. Power and battery runtime
-- Use a 5 V USB supply and a protected 3000–3500 mAh 18650 backup cell with the onboard charging circuit.
-- Monitor mains presence through a divider from the 5 V line to a GPIO or use a dedicated board pin. Measure charge with a battery voltage divider and ADC.
+- Use a 5 V USB supply and a 3000–3500 mAh 18650 backup cell with the onboard charging circuit and protection (BMS).
+- Monitor mains presence through a divider from the 5 V line to a GPIO and measure battery charge with the onboard voltage divider and ADC.
 - Run the ESP32 at 80 MHz with light sleep and button and PIR wake-up. Use DRX while the modem is idle. The design target of about 40 mA would yield over 70 hours from 3000 mAh, above the 48-hour requirement. Measure actual current in stage 2.
 
 ### D9. Peripherals
@@ -139,6 +143,24 @@ The following decisions arose during core development.
 - **Unconfigured devices** wait for the first administrator before starting a full monitoring period.
 - **Battery warnings** require a confirmed mains outage lasting longer than two minutes.
 - **A fresh alert round** supersedes the previous unsent round in the queue. Contacts receive one current message after a long outage.
+
+## Notes before stage 2
+
+- **PC simulator.** The simulator in `firmware/sim` uses the `sim` environment and starts via `firmware/tools/sim.ps1`. The same core runs with fake test ports, keyboard commands and virtual time. It allows testing behavior without a board and is outside the original task list.
+- **Board change to T-A7670E-S3-Standard** (D1). At this stage the `esp32` environment in `platformio.ini` still targeted ESP32-WROVER. Group 7 begins by targeting the ESP32-S3 with 16 MB flash and 2 MB PSRAM. Use the LilyGO S3-Standard documentation for the pin map in `hardware/wiring.md` (task 6.3). The modem uses GPIO4–7 and GPIO46 and the SD card uses GPIO10–13.
+- **Battery switchover.** Test LilyGO’s claim of seamless switching after debugging the USB-powered assembly and before fitting the enclosure. Unplugging the charger should trigger a power loss notice without restarting the board. If a reset occurs the core can recover (D5).
+- **Onboard battery protection.** The BMS requires a USB-C connection to ESP-USB to activate power from a newly inserted battery. After full discharge the device will restart only when mains power returns. Document this limitation in task 9.4.
+- **Power supply.** LilyGO documentation calls for 2 A peaks without the voltage falling below 5 V. A voltage drop can shut down the board.
+- **Solderless prototype.** The proposed assembly uses preinstalled pin headers and flat terminal leads for the arcade buttons. Soldering can wait until stage 3 (task 8.1).
+- **Battery voltage.** The onboard circuit measures voltage on GPIO8. Detect 5 V with an external divider on the header’s `VBUS` pin. LilyGO documents the same voltage there as at USB-C.
+
+## Interim USB bench decision of 15 November 2026
+
+The first ESP32-S3 run uses the core without a SIM, battery or external buttons. The `s3-bench` profile connects it to simulated SMS and calls over USB, virtual inputs, an indicator log and NVS. The `wait` command advances time in small steps to keep USB responsive. All messages and calls are marked as simulated and remain local. Command length and the incoming queue are bounded.
+
+Test settings use the separate `alarm-bench` namespace. The initial bench had no wall time and could not test countdown or pause recovery after power loss. Settings and active alerts persist. Battery level and signal strength are unknown. The bench assumes USB power without measuring it.
+
+The future cellular SMS adapter will implement the existing `SmsGateway` interface. Wi-Fi notifications require a separate decision on the service and notification type. Internet SMS needs an SMS gateway, while app notifications require a different adapter. The USB bench can proceed independently and leaves the full HAL tasks 7.1–7.7 open.
 
 ## Open Questions
 

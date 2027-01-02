@@ -22,6 +22,7 @@ struct StatusInfo {
     std::string deviceName;
     DeviceState state = DeviceState::Monitoring;
     bool alertAcked = false;
+    bool stateWriteFailed = false;
     std::optional<int64_t> pauseUntilUtc;
     Millis pauseRemaining = 0;
     std::optional<int64_t> lastActivityUtc;
@@ -72,6 +73,8 @@ std::string callSet(bool on);
 std::string soundSet(bool on);
 std::string heartbeatSet(int days);
 std::string nameSet(const std::string& name);
+std::string settingsWriteFailed();
+std::string stateWriteWarning();
 
 // --- Command errors (all include the HELP hint) ---
 std::string unknownCommand();

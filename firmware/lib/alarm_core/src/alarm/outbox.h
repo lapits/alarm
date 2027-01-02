@@ -3,6 +3,7 @@
 // Priority queue for outgoing SMS with retries.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,7 @@ public:
     static constexpr size_t kCapacity = 24;
     static constexpr int kMaxRetries = 3;  // up to 3 retries after the first failure
     static constexpr Millis kRetryInterval = kMinute;
+    static constexpr Millis kSendTimeout = 30 * kSecond;
 
     void push(const std::string& to, const std::string& text, MsgKind kind);
 
@@ -32,8 +34,9 @@ public:
     bool hasPending(MsgKind kind) const;
     size_t size() const { return items_.size(); }
 
-    // Send a message from tick() when service is available and the message is due.
-    void process(Millis now, SmsGateway& gateway);
+    // Start or poll one send operation per tick.
+    bool sending() const { return inFlight_.has_value(); }
+    std::optional<SmsResult> process(Millis now, SmsGateway& gateway);
 
 private:
     struct Item {
@@ -49,6 +52,8 @@ private:
     static int priorityOf(MsgKind kind);
 
     std::vector<Item> items_;
+    std::optional<uint32_t> inFlight_;  // seq survives moves within the vector
+    Millis startedAt_ = 0;
     uint32_t nextSeq_ = 0;
 };
 

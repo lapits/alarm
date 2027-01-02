@@ -76,8 +76,42 @@ void test_test_command_reaches_all_contacts() {
     TEST_ASSERT_TRUE(rig->gw.dialed.empty());  // TEST does not place a call
 }
 
+void test_failed_first_admin_does_not_enable_monitoring() {
+    rig->start();
+    rig->storage.failWrites = true;
+    auto reply = rig->console_(std::string("ADD ") + kAdminPhone + " ADMIN");
+    TEST_ASSERT_TRUE(contains(reply, "Settings unchanged"));
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Unconfigured);
+    TEST_ASSERT_TRUE(rig->dev->settings().contacts.empty());
+    TEST_ASSERT_EQUAL(0, rig->storage.attempts[kStateKey]);
+    rig->storage.failWrites = false;
+    rig->configure();
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Monitoring);
+}
+
+void test_failed_changes_preserve_limits_contacts_and_access() {
+    rig->start();
+    rig->configure();
+    rig->storage.failWrites = true;
+    rig->sms(kAdminPhone, "TIMEOUT 5");
+    TEST_ASSERT_TRUE(contains(rig->lastTo(kAdminPhone), "Settings unchanged"));
+    TEST_ASSERT_EQUAL(24, rig->dev->settings().timeoutHours);
+    rig->console_(std::string("ADD ") + kUserPhone + " ADMIN");
+    TEST_ASSERT_FALSE(rig->dev->settings().contacts[1].admin);
+    rig->console_(std::string("DEL ") + kUserPhone);
+    TEST_ASSERT_EQUAL(2, rig->dev->settings().contacts.size());
+    rig->storage.failWrites = false;
+    rig->runFor(6 * kHour, kMinute);
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Monitoring);
+    rig->reboot(0);
+    TEST_ASSERT_EQUAL(24, rig->dev->settings().timeoutHours);
+    TEST_ASSERT_EQUAL(2, rig->dev->settings().contacts.size());
+}
+
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(test_failed_first_admin_does_not_enable_monitoring);
+    RUN_TEST(test_failed_changes_preserve_limits_contacts_and_access);
     RUN_TEST(test_new_device_shows_unconfigured_and_waits_for_console);
     RUN_TEST(test_first_admin_via_console_enables_sms_commands);
     RUN_TEST(test_settings_survive_power_loss);

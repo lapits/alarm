@@ -13,6 +13,16 @@
 
 namespace alarmcore {
 
+// The virtual bench uses the PC clock only to account for downtime.
+struct TimerCheckpoint {
+    Millis elapsed = 0;
+    std::optional<Millis> inactive;
+    std::optional<Millis> pauseLeft;
+    std::optional<Millis> preAlertElapsed;
+    std::optional<Millis> hostUtcMs;
+    bool accelerated = false;
+};
+
 struct PersistedState {
     std::optional<int64_t> referenceUtc;  // start of the inactivity countdown
     std::optional<int64_t> activityUtc;   // last confirmed activity
@@ -25,9 +35,10 @@ struct PersistedState {
     std::string alertAckedBy;
 
     std::optional<int64_t> lastHeartbeatDay;  // local day of the last heartbeat
+    std::optional<TimerCheckpoint> timer;
 };
 
-constexpr uint8_t kStateVersion = 1;
+constexpr uint8_t kStateVersion = 2;
 constexpr const char* kStateKey = "state";
 
 std::vector<uint8_t> serializeState(const PersistedState& s);

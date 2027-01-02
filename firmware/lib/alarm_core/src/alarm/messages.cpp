@@ -61,6 +61,14 @@ std::string help() {
            "HEARTBEAT days/OFF, NAME name";
 }
 
+std::string settingsWriteFailed() {
+    return "Could not save settings. Settings unchanged. Retry the command.";
+}
+
+std::string stateWriteWarning() {
+    return "State not saved. Retrying. Keep power connected.";
+}
+
 std::string status(const StatusInfo& s) {
     std::string out = s.deviceName + ": " + stateName(s) + ". ";
     if (s.state != DeviceState::Unconfigured) out += lastActivity(s.lastActivityUtc, s.sinceActivity, s.tz) + " ";
@@ -68,6 +76,7 @@ std::string status(const StatusInfo& s) {
     out += "Power: " + power(s.power) + ". ";
     out += "Signal: " + (s.signal >= 0 ? std::to_string(s.signal) + "%" : std::string("unknown")) + ". ";
     out += std::string("Motion: ") + (s.motionSensor ? "on." : "off.");
+    if (s.stateWriteFailed) out += " " + stateWriteWarning();
     return out;
 }
 

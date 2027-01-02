@@ -114,8 +114,33 @@ void test_test_command_does_not_call() {
     TEST_ASSERT_TRUE(rig->gw.dialed.empty());
 }
 
+void test_pending_gateway_does_not_block_sos_or_ack() {
+    rig->console_("CALL ON");
+    rig->gw.holdSend = true;
+    rig->console_("TEST");
+    rig->tick();
+    rig->holdSos(2200);
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::AlertSos);
+    TEST_ASSERT_TRUE(loadState(rig->storage).alertActive);
+    TEST_ASSERT_EQUAL(1, rig->gw.sendAttempts);
+    TEST_ASSERT_TRUE(rig->gw.dialed.empty());
+    rig->gw.holdSend = false;
+    rig->tick();
+    rig->gw.holdSend = true;
+    rig->tick();
+    TEST_ASSERT_TRUE(rig->gw.pending && contains(rig->gw.pending->text, "SOS!"));
+    rig->sms(kAdminPhone, "OK");
+    TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Monitoring);
+    TEST_ASSERT_EQUAL(1, rig->gw.cancellations);
+    rig->gw.holdSend = false;
+    rig->flush();
+    TEST_ASSERT_TRUE(rig->gw.dialed.empty());
+    TEST_ASSERT_EQUAL(0, rig->countTo(kUserPhone, "SOS!"));
+}
+
 int main() {
     UNITY_BEGIN();
+    RUN_TEST(test_pending_gateway_does_not_block_sos_or_ack);
     RUN_TEST(test_sequencer_moves_on_after_timeout_and_stops_on_answer);
     RUN_TEST(test_sequencer_skips_failed_dial_and_ends_after_last);
     RUN_TEST(test_first_contact_silent_second_answers);

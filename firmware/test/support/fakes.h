@@ -13,6 +13,7 @@
 namespace fakes {
 
 using alarmcore::Millis;
+using alarmcore::SmsResult;
 
 class FakeClock : public alarmcore::Clock {
 public:
@@ -55,6 +56,8 @@ public:
     }
 
     bool save(const std::string& key, const std::vector<uint8_t>& value) override {
+        ++attempts[key];
+        if (failWrites) return false;
         data[key] = value;
         ++saveCount[key];
         return true;
@@ -62,6 +65,8 @@ public:
 
     std::map<std::string, std::vector<uint8_t>> data;
     std::map<std::string, int> saveCount;
+    std::map<std::string, int> attempts;
+    bool failWrites = false;
 };
 
 struct SentSms {
@@ -74,15 +79,29 @@ public:
     bool networkRegistered() override { return network; }
     int signalPercent() override { return signal; }
 
-    bool sendSms(const std::string& to, const std::string& text) override {
+    SmsResult startSms(const std::string& to, const std::string& text) override {
         ++sendAttempts;
+        if (!network || pending) return SmsResult::Failed;
+        pending = SentSms{to, text};
+        return pollSms();
+    }
+
+    SmsResult pollSms() override {
+        if (!pending) return SmsResult::Unknown;
+        if (holdSend) return SmsResult::Pending;
         bool ok = network;
         if (!sendResults.empty()) {
             ok = ok && sendResults.front();
             sendResults.pop_front();
         }
-        if (ok) sent.push_back({to, text});
-        return ok;
+        if (ok) sent.push_back(*pending);
+        pending.reset();
+        return ok ? SmsResult::Accepted : SmsResult::Failed;
+    }
+
+    void cancelSms() override {
+        ++cancellations;
+        pending.reset();
     }
 
     bool receiveSms(alarmcore::IncomingSms& out) override {
@@ -124,6 +143,9 @@ public:
     int signal = 70;
     std::deque<bool> sendResults;  // scripted send outcomes (false means failure)
     int sendAttempts = 0;
+    bool holdSend = false;
+    std::optional<SentSms> pending;
+    int cancellations = 0;
     std::vector<SentSms> sent;
     std::deque<alarmcore::IncomingSms> inbox;
 

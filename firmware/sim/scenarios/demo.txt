@@ -1,0 +1,36 @@
+# Demo of setup, a day of inactivity, the reminder, alert, acknowledgment and all clear.
+# Run .\firmware\tools\sim.ps1 firmware\sim\scenarios\demo.txt
+
+# Set up an administrator and another contact via the USB console
+con ADD +79001234567 ADMIN Alex
+con ADD +79007654321 Peter
+con NAME Grandma
+sms +79001234567 STATUS
+
+# On a normal day the resident checks in
+wait 8h
+ok
+
+# No further activity. The timeout triggers a reminder, followed by an alert
+wait 24h
+state
+wait 20m
+state
+
+# Alex acknowledges the alert, then the resident presses the button
+sms +79001234567 OK
+wait 5m
+ok
+state
+
+# SOS
+sos 3
+sms +79007654321 OK
+
+# External power fails
+power off
+wait 5m
+battery 18
+wait 1m
+power on
+wait 1m

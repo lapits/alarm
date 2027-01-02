@@ -26,6 +26,7 @@ public:
     }
 
     bool pressed() const { return stable_; }
+    Millis rawSince() const { return rawSince_; }
 
 private:
     Millis stableMs_;
@@ -55,11 +56,12 @@ public:
         if (deb_.update(raw, now)) {
             if (deb_.pressed()) {
                 // Time the hold from the physical press, before debouncing.
-                pressedAt_ = now - kDebounce;
+                pressedAt_ = deb_.rawSince();
                 fired_ = false;
             }
         }
-        if (deb_.pressed() && !fired_ && now - pressedAt_ >= kHold) {
+        // Exclude the 30 ms release debounce interval from the hold time.
+        if (raw && deb_.pressed() && !fired_ && now - pressedAt_ >= kHold) {
             fired_ = true;
             return true;
         }
