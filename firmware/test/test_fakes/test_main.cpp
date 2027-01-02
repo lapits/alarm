@@ -1,4 +1,4 @@
-// Проверка тестовой инфраструктуры: фейки портов ведут себя предсказуемо.
+// Check that the test doubles behave predictably.
 
 #include <unity.h>
 
@@ -29,13 +29,13 @@ void test_gateway_scripted_failures_and_inbox() {
     FakeGateway gw;
     gw.sendResults = {false, true};
 
-    TEST_ASSERT_TRUE(gw.startSms("+79001234567", "раз") == SmsResult::Failed);
-    TEST_ASSERT_TRUE(gw.startSms("+79001234567", "два") == SmsResult::Accepted);
+    TEST_ASSERT_TRUE(gw.startSms("+79001234567", "one") == SmsResult::Failed);
+    TEST_ASSERT_TRUE(gw.startSms("+79001234567", "two") == SmsResult::Accepted);
     TEST_ASSERT_EQUAL(1, (int)gw.sent.size());
-    TEST_ASSERT_EQUAL_STRING("два", gw.sent[0].text.c_str());
+    TEST_ASSERT_EQUAL_STRING("two", gw.sent[0].text.c_str());
 
     gw.network = false;
-    TEST_ASSERT_TRUE(gw.startSms("+79001234567", "без сети") == SmsResult::Failed);
+    TEST_ASSERT_TRUE(gw.startSms("+79001234567", "offline") == SmsResult::Failed);
 
     gw.receive("+79001234567", "STATUS");
     alarmcore::IncomingSms in;

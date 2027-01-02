@@ -1,25 +1,29 @@
-# Память проекта в Cognee
+# Alarm project instructions
 
-## Проверка интерфейса
+## Public repository
 
-Пользователь 15.11.2026 попросил выполнять computer-use на скрытом рабочем столе, чтобы не мешать его работе. Не выполнять видимые клики, переключения окон или показ приложения ради проверки. Если поддерживаемого скрытого рабочего стола нет, использовать фоновые программные тесты собственного приложения с непоказанными окнами и честно сообщать ограничения проверки. Приложение для самостоятельного использования запускает пользователь.
+Publish only English text on GitHub. This includes documentation, diagram labels, PDFs, source comments, interface text, commit messages and pull request descriptions. Keep purchasing decisions, seller comparisons, order status and shipment schedules in the ignored `hardware/private/` directory. Keep editorial drafts and recordings in the separate local `media/studio/` repository. Review the staged diff and rendered materials before publishing.
 
-После использования Computer Use завершать саму сессию инструмента через `completion_summary`, а не только закрывать тестируемое приложение. Сброс JavaScript-контекста и закрытие окон макета не доказывают, что служебное окно Computer Use исчезло. Не завершать основной процесс Codex или его автоматически поддерживаемые общие службы ради закрытия этого окна.
+## Interface checks
 
-## Подключение памяти
+On November 15, 2026, the user requested a hidden desktop for computer-use tasks to avoid interrupting their work. Do not show clicks, switch visible windows or bring an application to the foreground for testing. If there is no supported hidden desktop, run background programmatic tests of our own application with its windows hidden. Report any testing limitations accurately. The user launches the application for interactive use.
 
-Проект использует общий локальный сервер Cognee, уже подключённый к Codex через MCP `cognee` (`http://localhost:8001/mcp`). Отдельный сервер для этого репозитория не нужен.
+After using Computer Use, end the tool session itself via `completion_summary`. Closing only the application or resetting the JavaScript context does not confirm that the Computer Use window has closed. Do not terminate the main Codex process or its automatically managed shared services to close the tool window.
 
-- Раздел памяти этого проекта — `alarm`. В worktree использовать то же имя, поскольку основной checkout называется `alarm`.
-- Всегда передавать `dataset_name="alarm"` в `remember`, `datasets="alarm"` в `recall`, `dataset="alarm"` в `forget`. Раздел `shared` использовать только по явной просьбе пользователя о знаниях для всех проектов.
-- Не передавать `session_id`: записи сессий в этой установке остаются во временном кэше.
-- На одну тему выполнять один широкий поиск. Пустой результат считать окончательным; не повторять тот же поиск. Недоступность памяти не блокирует работу, а файлы проекта имеют приоритет над памятью.
-- Подключение Cognee само по себе не разрешает сохранять заметки или индексировать репозиторий. Сохранять только в пределах разрешения пользователя и правил проекта.
-- Заметки писать самостоятельными полными предложениями: факт или решение, затем причина, с указанием проекта или объекта. Не сохранять секреты, учётные данные, содержимое `.env`, ключи и токены.
-- Старые заметки не заменяются автоматически. При изменении решения добавлять заметку с датой и указанием, какое решение она отменяет.
-- Перед любым `forget` получать подтверждение пользователя.
+## Project memory
+
+This project uses the shared local Cognee server already connected to Codex through the `cognee` MCP at `http://localhost:8001/mcp`. There is no need for another server.
+
+- The project dataset is `alarm`. Use the same dataset in worktrees because the main checkout is named `alarm`.
+- Always pass `dataset_name="alarm"` to `remember`, `datasets="alarm"` to `recall`, and `dataset="alarm"` to `forget`. Use `shared` only when the user explicitly requests knowledge shared by all projects.
+- Omit `session_id`. In this installation, session entries stay in a temporary cache.
+- Run one broad search per topic. Treat empty results as final. Continue from repository sources if memory is unavailable. Repository sources take precedence.
+- A connection to Cognee does not by itself authorize saving notes or indexing the repository. Save only what the user and project rules allow.
+- Write each note in complete, self-contained sentences. State the fact or decision, then the reason, naming the project or object. Never store secrets, credentials, `.env` contents, keys or tokens.
+- Old notes are not replaced automatically. When a decision changes, add a dated note stating which decision it supersedes.
+- Obtain confirmation before calling `forget`.
 
 ## OpenSpec
 
-- Перед написанием proposal или design и перед реализацией в apply выполнять один `recall` по теме изменения. Учитывать найденные решения и проблемы; при пустом результате или недоступности Cognee продолжать работу.
-- После архивирования изменения подготовить заметки только о том, чего нет в репозитории: причинах решений и выводах реализации. Показать их пользователю с именем раздела `alarm` и сохранить только после подтверждения. Если полезных заметок нет, пропустить этот шаг; архивирование от него не зависит.
+- Before writing a proposal or design and before implementing a change in the apply workflow, run one `recall` on the topic. Consider relevant decisions and problems. Continue if the result is empty or Cognee is unavailable.
+- After archiving a change, draft notes on decisions, reasons and lessons that the repository does not record. Show these notes with the dataset name `alarm` and save them only after the user confirms. Skip this step if there is nothing useful to save. Archiving never depends on it.

@@ -1,8 +1,8 @@
-# Симулятор прибора на ПК (окружение sim): сборка и запуск в Docker-контейнере.
-#   .\firmware\tools\sim.ps1                                   # диалог: команды с клавиатуры
-#   .\firmware\tools\sim.ps1 firmware\sim\scenarios\demo.txt   # команды из файла сценария
+# Build and run the PC simulator (sim environment) in Docker.
+#   .\firmware\tools\sim.ps1                                   # interactive keyboard input
+#   .\firmware\tools\sim.ps1 firmware\sim\scenarios\demo.txt   # run a scenario file
 #
-# Список команд симулятора: help.
+# Type help to list the simulator commands.
 
 param([string]$Scenario)
 

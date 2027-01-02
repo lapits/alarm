@@ -1,7 +1,7 @@
 #pragma once
 
-// Прибор целиком: связывает настройки, команды, наблюдение, тревоги и здоровье.
-// Не блокируется: HAL вызывает tick() в основном цикле как можно чаще.
+// Integrates settings, commands, monitoring, alerts and device health.
+// Nonblocking. The hardware layer calls tick() as often as possible in its main loop.
 
 #include <optional>
 #include <string>
@@ -38,18 +38,18 @@ public:
         TimerSource* timer = nullptr;
     };
 
-    // Время последней активности пишется в память не чаще этого интервала.
+    // Minimum time between writes of the last activity timestamp.
     static constexpr Millis kPersistInterval = 10 * kMinute;
 
     explicit Device(const Ports& ports);
 
-    // Загрузить настройки и состояние, сообщить о включении.
+    // Load settings and state and announce startup.
     void begin(ResetReason reason);
 
-    // Один шаг основного цикла.
+    // Run one step of the main loop.
     void tick();
 
-    // Строка из USB-консоли; возвращает ответ.
+    // Process a USB console line and return the reply.
     std::string consoleCommand(const std::string& line);
 
     const Settings& settings() const { return settings_; }
@@ -74,7 +74,7 @@ private:
     // AlertContext
     msg::AlertInfo alertInfo(AlertType type) const override;
 
-    // Входы и наблюдение
+    // Inputs and monitoring
     void pollInputs(Millis now);
     void onOkPress(Millis now);
     void onSos(Millis now);
@@ -82,13 +82,13 @@ private:
     void handleMonitorEvent(MonitorEvent ev, Millis now);
     void tickHealth(Millis now);
 
-    // Сохранение и восстановление состояния
+    // Saving and restoring state
     void tryRestore(Millis now);
     void restoreTimer(const TimerCheckpoint& timer, Millis age);
     void persist(bool force);
     void writeState(Millis now);
     std::string stateReply(const std::string& reply) const;
-    // Перевод между монотонным и настенным временем через запомненное смещение.
+    // Use the stored offset to convert between monotonic and wall time.
     void syncWallClock(Millis now);
     std::optional<int64_t> utcAt(Millis mono) const;
     Millis monoAt(int64_t utc) const;
@@ -112,15 +112,15 @@ private:
     ActivityMonitor monitor_;
     HealthMonitor health_;
 
-    std::optional<Millis> lastActivity_;  // последняя засчитанная активность (для сообщений)
-    std::optional<Millis> wallOffset_;    // настенное время (мс UTC) минус монотонное
+    std::optional<Millis> lastActivity_;  // last confirmed activity for messages
+    std::optional<Millis> wallOffset_;    // wall time (UTC ms) minus monotonic time
 
-    bool monitoringActive_ = false;  // наблюдение идёт (прибор настроен)
+    bool monitoringActive_ = false;  // monitoring active (device configured)
 
     PersistedState saved_;
     std::optional<TimerCheckpoint> bootTimer_;
     bool restorePending_ = false;
-    bool touchedSinceBoot_ = false;  // после включения уже была активность или команда паузы
+    bool touchedSinceBoot_ = false;  // activity or a pause command since startup
     std::optional<Millis> nextPersist_;
     Millis retryDelay_ = 0;
     Millis lastPersist_ = -kPersistInterval;

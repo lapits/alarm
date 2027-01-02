@@ -1,4 +1,4 @@
-"""Интеграционный прогон с реальной платой и скрытыми окнами. Без HTTP-запросов."""
+"""Test the physical board with hidden windows and HTTP disabled."""
 import argparse
 import json
 from pathlib import Path
@@ -39,12 +39,12 @@ def run_for(seconds):
 
 try:
     assert root.state() == app.phone.state() == "withdrawn"
-    # Запретить любой реальный сетевой вызов даже при ошибке настроек.
+    # Block all live network requests even if the settings are wrong.
     app.cloud_send = lambda *a, **k: failures.append("Unexpected HTTP attempt")
     app.toggle_connection()
     wait_for(lambda: bool(app.snapshot), "USB firmware detected")
     if "pcf8574" in app.snapshot:
-        raise RuntimeError("Для проверки виртуальных кнопок и перемотки нужна прошивка s3-bench.")
+        raise RuntimeError("Testing virtual buttons and time jumps requires the s3-bench firmware.")
     wait_for(lambda: bool(app.snapshot.get("contacts")), "USB handshake and contacts")
     wait_for(lambda: app.snapshot.get("clock_synced") is True, "Host time received")
     assert app.snapshot["timeout_hours"] == 24 and app.snapshot["grace_minutes"] == 15
@@ -52,7 +52,7 @@ try:
     run_for(0.6)
     app.ok_button.invoke()
     wait_for(lambda: app.snapshot.get("state") == 1, "OK button reaches board")
-    # Те же обработчики, что вызываются мышью; окна остаются скрытыми.
+    # Exercise the same handlers used for mouse clicks while both windows stay hidden.
     app.send("button sos down")
     run_for(0.4)
     app.release_sos()
@@ -87,7 +87,7 @@ try:
     before = len(app.log_rows)
     app.send_sms("TEST")
     run_for(1)
-    # Только одно исходящее локальное сообщение пользователя, ответа платы ещё нет.
+    # Only the outgoing local message should appear before the board replies.
     assert len(app.log_rows) == before + 1
     app.network.set(True)
     app.change_network()

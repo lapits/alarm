@@ -1,14 +1,14 @@
 # Why
 
-Пользователю нужен наглядный макет прибора и телефон с перепиской вместо команд консоли. Он выбрал управление настоящей платой через USB. Дополнительно нужна односторонняя отправка настоящих SMS на номер из настроек через SMS.ru.
+The user wants a visual device panel and a phone conversation window to control the physical board over USB. An optional one-way SMS.ru integration should forward live messages to one configured number.
 
 # What Changes
 
-- Два окна Windows: прибор с кнопками, состоянием и движением; телефон с сообщениями и ответами в локальном макете.
-- Машинный протокол снимков состояния и событий поверх USB; логика остаётся в существующем C++-ядре на плате.
-- Эмуляция присутствия создаёт отдельные импульсы PIR. Ускоренная проверка времени остаётся доступной.
-- Отдельно включаемая отправка SMS.ru с номером, API-ключом, тестовым режимом провайдера и ограничениями расходов при отладке.
+- A Windows application opens a device window with buttons, status and motion controls and a phone window for local messages and replies.
+- A machine-readable USB protocol carries snapshots and events. The existing C++ core on the board runs the device logic.
+- Simulated presence generates individual PIR pulses. Accelerated time tests remain available.
+- SMS.ru forwarding has a separate enable control, recipient number, API key, provider test mode and spending limits for debugging.
 
 # Impact
 
-Изменяются firmware/lib/alarm_bench, наблюдение состояния ядра и появляется desktop/. Рабочий драйвер модема, входящие SMS через провайдера и автономная работа без ПК в этот шаг не входят.
+The change extends `firmware/lib/alarm_bench`, exposes core state and adds `desktop/`. A production modem driver, inbound SMS through the provider and standalone operation without a PC are outside this change.

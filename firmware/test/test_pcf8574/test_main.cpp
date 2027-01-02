@@ -6,9 +6,9 @@ using namespace alarmcore;
 using alarmbench::Pcf8574;
 
 namespace {
-// Пины с нулём в защёлке остаются низкими независимо от внешнего сигнала.
+// Pins latched low stay low regardless of the external signal.
 struct Bus final : alarmbench::ByteBus {
-    uint8_t pins = 0xfb; // обе кнопки отпущены, PIR в покое
+    uint8_t pins = 0xfb; // both buttons released, PIR idle
     uint8_t latch = 0;
     bool nack = false, shortRead = false, badWrite = false;
     int reads = 0, writes = 0;
@@ -36,7 +36,7 @@ struct Rig {
 
     void start() {
         bench.begin();
-        bench.command("con ADD +70000000001 ADMIN Тест");
+        bench.command("con ADD +70000000001 ADMIN Test");
         run(100);
     }
     void run(Millis duration) {
@@ -65,9 +65,9 @@ void test_latch_is_independent_of_inputs_and_unchanged_outputs_are_cached() {
     r->bench.begin();
     TEST_ASSERT_EQUAL_HEX8(0xff, r->bus.latch);
     r->bench.tick(1);
-    TEST_ASSERT_EQUAL_HEX8(0xe7, r->bus.latch); // обе лампы, нет администратора
+    TEST_ASSERT_EQUAL_HEX8(0xe7, r->bus.latch); // both LEDs on, no administrator
     TEST_ASSERT_EQUAL_INT(1, r->bus.reads);
-    r->bench.command("con ADD +70000000001 ADMIN Тест");
+    r->bench.command("con ADD +70000000001 ADMIN Test");
     r->run(100);
     TEST_ASSERT_EQUAL_HEX8(0xf7, r->bus.latch);
     TEST_ASSERT_EQUAL_INT(3, r->bus.writes);
@@ -86,7 +86,7 @@ void test_physical_ok_bounce_click_and_repeat_only_on_new_press() {
     r->run(20);
     r->bus.pins |= 1;
     r->run(60);
-    TEST_ASSERT_FALSE(r->out.contains("OK засчитано"));
+    TEST_ASSERT_FALSE(r->out.contains("OK registered"));
     r->bus.pins &= ~1;
     r->run(40);
     TEST_ASSERT_EQUAL_INT64(0, r->idle());
@@ -127,7 +127,7 @@ void test_sos_boundary_and_acknowledgement() {
     TEST_ASSERT_TRUE(r->bench.device().state() == DeviceState::AlertSos);
     r->bench.command("sms +70000000001 OK");
     r->run(2500);
-    TEST_ASSERT_TRUE(r->monitoring()); // SOS всё ещё удерживается
+    TEST_ASSERT_TRUE(r->monitoring()); // SOS still held
     TEST_ASSERT_EQUAL_UINT32(1, r->panel.sosCount());
 }
 
@@ -136,7 +136,7 @@ void test_hold_requires_fresh_read_and_fails_closed_after_poll_gap() {
     r->bus.pins &= ~2;
     r->run(2000);
     r->bench.tick(9);
-    r->bench.tick(1); // ровно две секунды с первого чтения
+    r->bench.tick(1); // exactly two seconds after the first reading
     TEST_ASSERT_EQUAL_UINT32(1, r->panel.sosCount());
     r->bus.pins |= 2;
     r->run(100);
@@ -156,7 +156,7 @@ void test_stale_sample_cannot_finish_hold_between_polls() {
     r->run(1990);
     r->bench.tick(16);
     r->bus.pins |= 2;
-    r->bench.tick(4); // две секунды с начала, но нового чтения ещё нет
+    r->bench.tick(4); // two seconds elapsed without a new reading
     r->run(50);
     TEST_ASSERT_TRUE(r->monitoring());
     TEST_ASSERT_EQUAL_UINT32(0, r->panel.sosCount());
@@ -213,7 +213,7 @@ void test_offline_start_retries_and_ignores_held_keys_until_release() {
     r->run(3000);
     TEST_ASSERT_TRUE(r->panel.valid());
     TEST_ASSERT_TRUE(r->monitoring());
-    TEST_ASSERT_FALSE(r->out.contains("OK засчитано"));
+    TEST_ASSERT_FALSE(r->out.contains("OK registered"));
     r->bus.pins |= 3;
     r->run(50);
     r->bus.pins &= ~2;

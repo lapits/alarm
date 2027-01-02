@@ -1,7 +1,7 @@
 #pragma once
 
-// Все тексты, которые прибор отправляет по SMS или пишет в консоль.
-// Собраны в одном месте, чтобы их было легко поправить.
+// Messages sent by SMS or written to the console.
+// Keep the text in one place for easy editing.
 
 #include <cstdint>
 #include <optional>
@@ -15,7 +15,7 @@ namespace alarmcore::msg {
 
 struct PowerInfo {
     bool external = true;
-    int battery = -1;  // -1 — неизвестен
+    int battery = -1;  // -1 if unknown
 };
 
 struct StatusInfo {
@@ -43,12 +43,12 @@ struct AlertInfo {
     int tz = 0;
 };
 
-// --- Справка и статус ---
+// --- Help and status ---
 std::string help();
 std::string status(const StatusInfo& s);
 std::string contactList(const Settings& s);
 
-// --- Тревоги ---
+// --- Alerts ---
 std::string alert(const AlertInfo& a);
 std::string alertClear(const std::string& deviceName, std::optional<int64_t> activityUtc, int tz);
 std::string ackReply();
@@ -56,14 +56,14 @@ std::string ackNotify(const std::string& deviceName, const std::string& byName);
 std::string alreadyAcked(const std::string& byName);
 std::string noActiveAlert();
 
-// --- Тест, пауза ---
+// --- Tests and pauses ---
 std::string testMessage(const std::string& deviceName);
 std::string testSent(size_t contacts);
 std::string pauseSet(std::optional<int64_t> untilUtc, Millis duration, int tz);
 std::string resumed(Millis untilPreAlert);
 std::string notPaused();
 
-// --- Ответы на изменение настроек ---
+// --- Settings confirmations ---
 std::string timeoutSet(int hours);
 std::string graceSet(int minutes);
 std::string motionSet(bool on);
@@ -76,7 +76,7 @@ std::string nameSet(const std::string& name);
 std::string settingsWriteFailed();
 std::string stateWriteWarning();
 
-// --- Ошибки команд (все содержат подсказку HELP) ---
+// --- Command errors (all include the HELP hint) ---
 std::string unknownCommand();
 std::string adminOnly();
 std::string badTimeout();
@@ -91,7 +91,7 @@ std::string contactNotFound();
 std::string lastAdmin();
 std::string needAdminFirst();
 
-// --- Здоровье прибора ---
+// --- Device health ---
 std::string boot(const std::string& deviceName, ResetReason reason, const StatusInfo& s);
 std::string powerLost(const std::string& deviceName, int battery);
 std::string powerRestored(const std::string& deviceName, int battery);
@@ -99,7 +99,7 @@ std::string batteryLow(const std::string& deviceName, int battery);
 std::string batteryCritical(const std::string& deviceName, int battery);
 std::string heartbeat(const std::string& deviceName, const StatusInfo& s);
 
-// --- Консоль ---
+// --- Console ---
 std::string consoleUnconfigured();
 std::string consoleIgnoredSms(const std::string& sender);
 

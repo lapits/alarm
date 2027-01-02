@@ -1,4 +1,4 @@
-"""USB-консоль макета. Зависимость pyserial уже установлена вместе с esptool в .tools."""
+"""USB bench console. The esptool installation in .tools already includes pyserial."""
 import argparse
 from pathlib import Path
 import sys
@@ -9,7 +9,7 @@ import serial
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Консоль тревожной кнопки без SIM")
+    parser = argparse.ArgumentParser(description="SIM-free alarm button console")
     parser.add_argument("--port", default="COM8")
     args = parser.parse_args()
     stop = threading.Event()
@@ -35,12 +35,12 @@ def main():
                         pending.clear()
             except (serial.SerialException, OSError) as exc:
                 if not stop.is_set():
-                    print(f"USB отключён: {exc}", flush=True)
+                    print(f"USB disconnected: {exc}", flush=True)
                     stop.set()
 
         reader = threading.Thread(target=read, daemon=True)
         reader.start()
-        print("USB-макет: help — команды, state — состояние, quit — закрыть консоль.")
+        print("USB bench. Type help for commands, state for status or quit to exit.")
         port.write(b"help\nstate\n")
         try:
             while not stop.is_set():
@@ -49,7 +49,7 @@ def main():
                     break
                 payload = command.encode("utf-8")
                 if len(payload) > 512:
-                    print("Команда длиннее 512 байт: сократите её.")
+                    print("Command exceeds 512 bytes. Shorten it and try again.")
                     continue
                 port.write(payload + b"\n")
         except (EOFError, KeyboardInterrupt):
@@ -63,4 +63,4 @@ if __name__ == "__main__":
     try:
         main()
     except serial.SerialException as exc:
-        raise SystemExit(f"Не удалось открыть USB-порт: {exc}. Закройте другие мониторы порта и проверьте кабель.")
+        raise SystemExit(f"Could not open USB port: {exc}. Close other serial monitors and check the cable.")

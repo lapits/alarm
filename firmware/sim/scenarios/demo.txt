@@ -1,23 +1,23 @@
-# Демонстрация: настройка, сутки тишины, предтревога, тревога, подтверждение, отбой.
-# Запуск: .\firmware\tools\sim.ps1 firmware\sim\scenarios\demo.txt
+# Demo of setup, a day of inactivity, the reminder, alert, acknowledgment and all clear.
+# Run .\firmware\tools\sim.ps1 firmware\sim\scenarios\demo.txt
 
-# Настройка через USB-консоль: администратор и обычный контакт
-con ADD +79001234567 ADMIN Саша
-con ADD +79007654321 Петя
-con NAME Бабушка
+# Set up an administrator and another contact via the USB console
+con ADD +79001234567 ADMIN Alex
+con ADD +79007654321 Peter
+con NAME Grandma
 sms +79001234567 STATUS
 
-# Обычный день: человек нажал кнопку
+# On a normal day the resident checks in
 wait 8h
 ok
 
-# Дальше тишина: через порог начнётся предтревога, потом тревога
+# No further activity. The timeout triggers a reminder, followed by an alert
 wait 24h
 state
 wait 20m
 state
 
-# Саша подтверждает тревогу, потом человек нажимает кнопку
+# Alex acknowledges the alert, then the resident presses the button
 sms +79001234567 OK
 wait 5m
 ok
@@ -27,7 +27,7 @@ state
 sos 3
 sms +79007654321 OK
 
-# Пропало сетевое питание
+# External power fails
 power off
 wait 5m
 battery 18

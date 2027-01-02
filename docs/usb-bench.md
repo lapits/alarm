@@ -70,7 +70,7 @@ Without a PC time reference, a restart can lose up to ten minutes of unsaved pro
 
 ## Storage errors
 
-If a settings write fails, the device rejects the change and keeps the previous contacts and thresholds. Repeat the command after storage recovers. If an alert or another state change cannot be saved, monitoring continues. The app shows “Сбой записи. Не отключайте питание.” and `STATUS` includes a warning. Keep power connected. The firmware retries the latest state after 1, 2, 4, 8 and 16 seconds, then every 30 seconds. A new alert or acknowledgment triggers an immediate write. A restart before a successful write restores the last saved state, which may omit a new SOS or bring back a cleared alarm.
+If a settings write fails, the device rejects the change and keeps the previous contacts and thresholds. Repeat the command after storage recovers. If an alert or another state change cannot be saved, monitoring continues. The app displays **State not saved. Retrying. Keep power connected.** The `STATUS` reply also includes a warning. The firmware retries the latest state after 1, 2, 4, 8 and 16 seconds, then every 30 seconds. A new alert or acknowledgment triggers an immediate write. A restart before a successful write restores the last saved state, which may omit a new SOS or bring back a cleared alarm.
 
 ## Transport and board profile
 

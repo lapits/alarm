@@ -2,67 +2,67 @@
 
 ## Purpose
 
-Гарантирует, что отказ самого прибора (нет питания, сети или сбой прошивки) не остаётся незамеченным: прибор сообщает о своём состоянии владельцу через индикацию, а контактам через SMS.
+Make power loss, cellular outages and firmware failures visible to the resident through local indicators and to contacts through SMS status reports.
 
 ## ADDED Requirements
 
-### Requirement: Локальная индикация состояния
-Прибор SHALL показывать светодиодом различимые состояния: норма, нет сотовой сети, не настроен, предтревога, тревога активна, низкий заряд.
+### Requirement: Local status indicator
+The LED SHALL use distinct patterns for normal operation, no cellular service, an unconfigured device, a pre-alert, an active alert and low battery.
 
-#### Scenario: Пропала сеть
-- **WHEN** модем потерял регистрацию в сети
-- **THEN** светодиод переключается на шаблон «нет сети» и возвращается к норме после восстановления регистрации
+#### Scenario: Loss of service
+- **WHEN** the modem loses network registration
+- **THEN** the LED switches to the no-service pattern and returns to normal when registration resumes
 
-### Requirement: Уведомление о включении
-После каждого включения или перезапуска прибор SHALL отправить администраторам SMS о том, что он включён, с причиной (включение питания, сторожевой таймер, программный сброс) и текущим статусом.
+### Requirement: Startup notification
+After every power-up or restart the device SHALL text administrators the reason for startup (power-on, watchdog or software reset) and the current status.
 
-#### Scenario: Перезапуск по сторожевому таймеру
-- **WHEN** прошивка зависла и прибор перезапустился по сторожевому таймеру
-- **THEN** администраторы получают SMS «Прибор перезапущен (watchdog)» со статусом
+#### Scenario: Watchdog reset
+- **WHEN** the firmware hangs and the watchdog resets the device
+- **THEN** administrators receive an SMS with “device restarted (watchdog)” and the current status
 
-### Requirement: Сторожевой таймер
-Если основной цикл прошивки завис, прибор SHALL автоматически перезапуститься не позже чем через 60 секунд.
+### Requirement: Watchdog
+If the main firmware loop stalls, the device SHALL restart automatically within 60 seconds.
 
-#### Scenario: Зависание
-- **WHEN** основной цикл перестал выполняться
-- **THEN** не позже чем через 60 секунд прибор перезапускается и продолжает наблюдение
+#### Scenario: Firmware hang
+- **WHEN** the main loop stops running
+- **THEN** the device restarts within 60 seconds and resumes monitoring
 
-### Requirement: Контроль питания
-Прибор SHALL различать питание от сети и от аккумулятора. Если сетевого питания нет дольше 2 минут, прибор SHALL сообщить об этом администраторам. При восстановлении питания SHALL отправить отдельное сообщение. При работе от аккумулятора прибор SHALL один раз предупредить о заряде 20% и ниже и отправить последнее сообщение при 5% и ниже, до отключения.
+### Requirement: Power monitoring
+The device SHALL distinguish mains power from battery power. If mains power is absent for more than two minutes, the device SHALL notify administrators. It SHALL send a separate message when power returns. On battery power the device SHALL issue one warning at or below 20% charge and send a final message at or below 5% before shutting down.
 
-#### Scenario: Отключили свет
-- **WHEN** сетевое питание пропало на 10 минут
-- **THEN** через 2 минуты администраторы получают «Нет сетевого питания, работаю от аккумулятора (N%)», а после восстановления сообщение «Питание восстановлено»
+#### Scenario: Power outage
+- **WHEN** mains power fails for ten minutes
+- **THEN** after two minutes administrators receive a message reporting mains failure and the remaining battery percentage, followed by a power restoration notice when mains power returns
 
-#### Scenario: Кратковременный провал
-- **WHEN** сетевое питание пропало на 30 секунд
-- **THEN** сообщения не отправляются
+#### Scenario: Brief power interruption
+- **WHEN** mains power fails for 30 seconds
+- **THEN** the device sends no messages
 
-#### Scenario: Аккумулятор садится
-- **WHEN** прибор работает от аккумулятора и заряд опустился до 20%
-- **THEN** администраторы получают одно предупреждение о низком заряде
+#### Scenario: Battery running low
+- **WHEN** the device is on battery power and the charge drops to 20%
+- **THEN** administrators receive one low battery warning
 
-### Requirement: Автономность
-При полностью заряженном аккумуляторе и нормальной сотовой сети прибор SHALL продолжать наблюдение без сетевого питания не меньше 48 часов.
+### Requirement: Battery runtime
+With a fully charged battery and normal cellular service, the device SHALL continue monitoring without mains power for at least 48 hours.
 
-#### Scenario: Двое суток без сети
-- **WHEN** прибор с полным аккумулятором отключён от сетевого питания на 48 часов
-- **THEN** всё это время он продолжает наблюдение и способен отправить тревогу
+#### Scenario: Two days without mains power
+- **WHEN** a device with a full battery loses mains power for 48 hours
+- **THEN** it continues monitoring and remains able to send an alert throughout that period
 
-### Requirement: Периодический heartbeat
-Прибор SHALL периодически (по умолчанию раз в 7 суток, в 12:00 по местному времени) отправлять администраторам короткое сообщение «Прибор работает» со статусом. Так контакты замечают, что прибор замолчал. Heartbeat SHALL отключаться командой `HEARTBEAT OFF`.
+### Requirement: Periodic heartbeat
+The device SHALL periodically send administrators a short message confirming operation and reporting status. The default interval is seven days, with delivery at noon local time. This lets contacts notice when the device falls silent. The `HEARTBEAT OFF` command SHALL disable these messages.
 
-#### Scenario: Плановый heartbeat
-- **WHEN** с прошлого heartbeat прошло 7 суток и наступило 12:00
-- **THEN** администраторы получают «Прибор работает» со статусом
+#### Scenario: Scheduled heartbeat
+- **WHEN** seven days have passed since the last heartbeat and the local time reaches noon
+- **THEN** administrators receive a “device running” message with the current status
 
-#### Scenario: Heartbeat выключен
-- **WHEN** администратор прислал `HEARTBEAT OFF`
-- **THEN** периодические сообщения больше не отправляются, остальные уведомления работают
+#### Scenario: Heartbeat disabled
+- **WHEN** an administrator sends `HEARTBEAT OFF`
+- **THEN** periodic messages stop and all other notifications remain active
 
-### Requirement: Работа без сотовой сети
-Без сотовой сети прибор SHALL продолжать отслеживать активность, отсчитывать таймер, подавать предтревогу и копить исходящие сообщения в очереди (см. `alert-delivery`).
+### Requirement: Operation without cellular service
+During a cellular outage the device SHALL continue to track activity, run the inactivity timer, issue local pre-alerts and queue outgoing messages (see `alert-delivery`).
 
-#### Scenario: Предтревога без сети
-- **WHEN** сети нет и истёк порог неактивности
-- **THEN** прибор всё равно подаёт предтревогу звуком и светом, а тревога уходит, когда появится сеть
+#### Scenario: Pre-alert without service
+- **WHEN** the inactivity threshold is reached during a cellular outage
+- **THEN** the device still beeps and flashes for the pre-alert and sends any resulting alert once service returns

@@ -10,11 +10,13 @@ The first home unit is being developed around the **LILYGO T-A7670E-S3-Standard*
 | Optional motion sensor | PIR-SB312 on P2. Check the voltage levels before enabling motion monitoring. |
 | Indicator, buzzer and backup battery | Green and red LEDs on P3 and P4, optional active-low buzzer on P5. Battery operation still needs separate work. |
 
-Use the [PCF8574 wiring guide (Russian)](pcf8574.md) and [printable breadboard map](../output/pdf/alarm-pcf8574.pdf) for the 400-point board. Automated tests use a model of the expander. The wiring still needs a bench test. The older MCP23008 and MCP23017 layouts use different circuitry.
+Use the [PCF8574 wiring guide](pcf8574.md) and [printable breadboard map](../output/pdf/alarm-pcf8574.pdf) for the 400-point board. Automated tests use a model of the expander. The wiring still needs a bench test. The [archived MCP23008 and MCP23017 layouts](wiring.md) use different circuitry.
+
+[Hardware requirements](bom.md) · [Antenna and USB connection steps](first-connection.png) · [Board connector map](first-connection-annotated.png)
 
 ## Test records
 
-The [31 December breadboard measurements (Russian)](breadboard-check-2026-12-31.md) cover two switches and two LEDs with the controller disconnected. The first powered test with the expander is pending.
+The [31 December breadboard measurements](breadboard-check-2026-12-31.md) cover two switches and two LEDs with the controller disconnected. The first powered test with the expander is pending.
 
 The [PCF8574 installation report](pcf8574-board-check.md) records startup and USB checks without the expander attached.
 

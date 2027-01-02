@@ -59,7 +59,7 @@ public:
     }
     bool save(const std::string& key, const std::vector<uint8_t>& bytes) override {
         const bool ok = ready_ && prefs_.putBytes(key.c_str(), bytes.data(), bytes.size()) == bytes.size();
-        if (!ok) output.print("[ОШИБКА NVS] Настройки/состояние не сохранены.");
+        if (!ok) output.print("[NVS ERROR] Settings or state could not be saved.");
         return ok;
     }
 private:
@@ -81,7 +81,7 @@ void setup() {
     const auto waitStart = millis();
     while (!Serial && millis() - waitStart < 1500) delay(10);
     if (!storage.begin()) {
-        output.print("[ОШИБКА NVS] Макет не запущен: хранилище недоступно.");
+        output.print("[NVS ERROR] Storage unavailable. Bench startup failed.");
         return;
     }
     alarmcore::ResetReason reason = alarmcore::ResetReason::Other;
@@ -102,16 +102,16 @@ void loop() {
     const int64_t nowMs = esp_timer_get_time() / 1000;
     bench.tick(nowMs - lastMs);
     lastMs = nowMs;
-    // Ограничиваем вход за один проход: большой поток USB не останавливает таймеры.
+    // Limit input per loop so heavy USB traffic cannot stall the timers.
     for (int i = 0; i < 64 && Serial.available(); ++i) bench.accept(static_cast<char>(Serial.read()));
     bench.pump();
     delay(1);
 }
 #else
-// Прежний профиль ESP32-WROVER пока остаётся заглушкой.
+// The legacy ESP32-WROVER profile is still a stub.
 void setup() {
     Serial.begin(115200);
-    Serial.println("Тревожная кнопка: каркас прошивки (этап 1). Драйверы будут на этапе 2.");
+    Serial.println("Alarm button firmware skeleton (stage 1). Drivers follow in stage 2.");
 }
 void loop() { delay(1000); }
 #endif

@@ -1,17 +1,17 @@
 #pragma once
 
-// Наблюдение за активностью: таймер неактивности, предтревога, пауза.
-// Тревогу сам не рассылает — сообщает о событиях, а решения принимает Device.
+// Inactivity timer, reminder period and pause.
+// Report events to Device, which decides whether to send an alert.
 
 #include "alarm/ports.h"
 
 namespace alarmcore {
 
 enum class MonitorPhase {
-    Monitoring,  // ждём активности, идёт отсчёт порога
-    PreAlert,    // порог истёк, идёт льготный период со звуком
-    TimedOut,    // льготный период истёк, тревога поднята, ждём активности
-    Paused,      // пауза наблюдения
+    Monitoring,  // waiting for activity while the timeout counts down
+    PreAlert,    // timeout reached, audible reminder during the grace period
+    TimedOut,    // grace period expired, alert active, awaiting activity
+    Paused,      // monitoring paused
 };
 
 enum class MonitorEvent {
@@ -29,13 +29,13 @@ public:
         grace_ = grace;
     }
 
-    // Начать наблюдение с полного порога от момента now.
+    // Start monitoring at now with the full timeout.
     void start(Millis now) {
         phase_ = MonitorPhase::Monitoring;
         reference_ = now;
     }
 
-    // Засчитанная активность. На паузе игнорируется.
+    // Record confirmed activity. Ignore it during a pause.
     MonitorEvent activity(Millis now) {
         switch (phase_) {
             case MonitorPhase::Paused:
@@ -86,7 +86,7 @@ public:
         pauseEnd_ = now + duration;
     }
 
-    // Снять паузу: отсчёт полного порога заново. false — паузы не было.
+    // End a pause and restart the full timeout. Return false if monitoring was not paused.
     bool resume(Millis now) {
         if (phase_ != MonitorPhase::Paused) return false;
         phase_ = MonitorPhase::Monitoring;
@@ -94,12 +94,12 @@ public:
         return true;
     }
 
-    // Восстановление после перезапуска: отсчёт от более раннего момента.
+    // Restore the countdown from an earlier point after a restart.
     void restoreReference(Millis at) {
         if (phase_ == MonitorPhase::Monitoring && at < reference_) reference_ = at;
     }
 
-    // Восстановление после перезапуска посреди тревоги неактивности.
+    // Restore an inactivity alert that was active at restart.
     void markTimedOut() { phase_ = MonitorPhase::TimedOut; }
 
     Millis preAlertStart() const { return preAlertStart_; }

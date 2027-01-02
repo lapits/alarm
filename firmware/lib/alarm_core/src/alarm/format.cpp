@@ -12,7 +12,7 @@ int64_t floorDiv(int64_t a, int64_t b) {
     return q;
 }
 
-// Дата по номеру дня от 1970-01-01 (алгоритм Говарда Хиннанта).
+// Calendar date from days since 1970-01-01 using Howard Hinnant's algorithm.
 void civilFromDays(int64_t z, int& month, int& day) {
     z += 719468;
     const int64_t era = floorDiv(z, 146097);
@@ -33,20 +33,20 @@ std::string two(int v) {
 }  // namespace
 
 std::string duration(Millis ms) {
-    if (ms < kMinute) return "меньше минуты";
+    if (ms < kMinute) return "less than a minute";
     int64_t minutes = ms / kMinute;
     int64_t days = minutes / (24 * 60);
     int64_t hours = (minutes % (24 * 60)) / 60;
     int64_t mins = minutes % 60;
     std::string out;
     if (days > 0) {
-        out = std::to_string(days) + " сут";
-        if (hours > 0) out += " " + std::to_string(hours) + " ч";
+        out = std::to_string(days) + " d";
+        if (hours > 0) out += " " + std::to_string(hours) + " h";
     } else if (hours > 0) {
-        out = std::to_string(hours) + " ч";
-        if (mins > 0) out += " " + std::to_string(mins) + " мин";
+        out = std::to_string(hours) + " h";
+        if (mins > 0) out += " " + std::to_string(mins) + " min";
     } else {
-        out = std::to_string(mins) + " мин";
+        out = std::to_string(mins) + " min";
     }
     return out;
 }

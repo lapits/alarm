@@ -1,5 +1,5 @@
-// Прибор целиком: первичная настройка через консоль, хранение настроек,
-// ответы на SMS-команды (задачи 2.3 и 2.4).
+// Device integration tests for initial console setup, settings persistence
+// and SMS command replies (tasks 2.3 and 2.4).
 
 #include <unity.h>
 
@@ -13,42 +13,42 @@ static Rig* rig = nullptr;
 void setUp() { rig = new Rig(); }
 void tearDown() { delete rig; }
 
-// Сценарий «Новый прибор».
+// New device.
 void test_new_device_shows_unconfigured_and_waits_for_console() {
     rig->start();
     TEST_ASSERT_TRUE(rig->ind.led == LedPattern::Unconfigured);
-    TEST_ASSERT_TRUE(rig->console.contains("не настроен"));
+    TEST_ASSERT_TRUE(rig->console.contains("unconfigured"));
     TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Unconfigured);
 
-    // SMS-команды не принимаются, пока нет администратора.
+    // SMS commands are ignored until an administrator is added.
     rig->sms(kAdminPhone, "STATUS");
     TEST_ASSERT_TRUE(rig->gw.sent.empty());
-    TEST_ASSERT_TRUE(rig->console.contains("проигнорировано"));
+    TEST_ASSERT_TRUE(rig->console.contains("ignored"));
 }
 
-// Сценарий «Добавление первого администратора».
+// Add the first administrator.
 void test_first_admin_via_console_enables_sms_commands() {
     rig->start();
     std::string reply = rig->console_("ADD +79001234567 ADMIN");
-    TEST_ASSERT_TRUE(contains(reply, "Контакт добавлен"));
+    TEST_ASSERT_TRUE(contains(reply, "Contact added"));
     rig->tick();
     TEST_ASSERT_TRUE(rig->ind.led == LedPattern::Normal);
 
     rig->sms(kAdminPhone, "STATUS");
-    TEST_ASSERT_TRUE(contains(rig->lastTo(kAdminPhone), "Тревожная кнопка: наблюдение"));
+    TEST_ASSERT_TRUE(contains(rig->lastTo(kAdminPhone), "Alarm button: monitoring"));
 }
 
-// Сценарий «Настройки после отключения питания».
+// Settings survive power loss.
 void test_settings_survive_power_loss() {
     rig->start();
     rig->configure();
     rig->sms(kAdminPhone, "TIMEOUT 36");
-    TEST_ASSERT_EQUAL_STRING("Порог: 36 ч", rig->lastTo(kAdminPhone).c_str());
+    TEST_ASSERT_EQUAL_STRING("Timeout: 36 h", rig->lastTo(kAdminPhone).c_str());
 
     rig->reboot(kHour);
     TEST_ASSERT_EQUAL(36, rig->dev->settings().timeoutHours);
     TEST_ASSERT_EQUAL(2, (int)rig->dev->settings().contacts.size());
-    TEST_ASSERT_EQUAL_STRING("Саша", rig->dev->settings().contacts[0].name.c_str());
+    TEST_ASSERT_EQUAL_STRING("Alex", rig->dev->settings().contacts[0].name.c_str());
 }
 
 void test_unknown_sender_gets_no_reply() {
@@ -70,17 +70,17 @@ void test_test_command_reaches_all_contacts() {
     rig->configure();
     rig->sms(kUserPhone, "TEST");
     rig->flush();
-    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kAdminPhone, "ТЕСТ"));
-    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kUserPhone, "ТЕСТ"));
-    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kUserPhone, "Тест отправлен всем контактам: 2"));
-    TEST_ASSERT_TRUE(rig->gw.dialed.empty());  // TEST не звонит
+    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kAdminPhone, "TEST"));
+    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kUserPhone, "TEST"));
+    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kUserPhone, "Test sent to all contacts. Total: 2"));
+    TEST_ASSERT_TRUE(rig->gw.dialed.empty());  // TEST does not place a call
 }
 
 void test_failed_first_admin_does_not_enable_monitoring() {
     rig->start();
     rig->storage.failWrites = true;
     auto reply = rig->console_(std::string("ADD ") + kAdminPhone + " ADMIN");
-    TEST_ASSERT_TRUE(contains(reply, "Настройки не изменены"));
+    TEST_ASSERT_TRUE(contains(reply, "Settings unchanged"));
     TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Unconfigured);
     TEST_ASSERT_TRUE(rig->dev->settings().contacts.empty());
     TEST_ASSERT_EQUAL(0, rig->storage.attempts[kStateKey]);
@@ -94,7 +94,7 @@ void test_failed_changes_preserve_limits_contacts_and_access() {
     rig->configure();
     rig->storage.failWrites = true;
     rig->sms(kAdminPhone, "TIMEOUT 5");
-    TEST_ASSERT_TRUE(contains(rig->lastTo(kAdminPhone), "Настройки не изменены"));
+    TEST_ASSERT_TRUE(contains(rig->lastTo(kAdminPhone), "Settings unchanged"));
     TEST_ASSERT_EQUAL(24, rig->dev->settings().timeoutHours);
     rig->console_(std::string("ADD ") + kUserPhone + " ADMIN");
     TEST_ASSERT_FALSE(rig->dev->settings().contacts[1].admin);

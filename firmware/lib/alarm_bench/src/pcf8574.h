@@ -4,7 +4,7 @@
 
 namespace alarmbench {
 
-// У PCF8574 нет адресуемых регистров. Одна транзакция передаёт один байт.
+// The PCF8574 has no addressable registers. Each transaction transfers a single byte.
 class ByteBus {
 public:
     virtual ~ByteBus() = default;
@@ -22,7 +22,7 @@ public:
     Pcf8574(ByteBus& bus, uint8_t address, alarmcore::Console& out)
         : bus_(bus), address_(address), out_(out) {}
 
-    // Один общий снимок для всех входов. Время всегда реальное.
+    // All inputs share one snapshot. The clock always runs in real time.
     void poll(Millis now);
     bool valid() const override { return online_; }
     bool fresh() const override { return fresh_; }

@@ -48,12 +48,12 @@ bool duration(const std::string& text, Millis& result) {
 }
 const char* stateName(DeviceState state) {
     switch (state) {
-        case DeviceState::Unconfigured: return "не настроен";
-        case DeviceState::Monitoring: return "наблюдение";
-        case DeviceState::PreAlert: return "предтревога";
-        case DeviceState::Paused: return "пауза";
-        case DeviceState::AlertInactivity: return "ТРЕВОГА: нет активности";
-        case DeviceState::AlertSos: return "ТРЕВОГА: SOS";
+        case DeviceState::Unconfigured: return "unconfigured";
+        case DeviceState::Monitoring: return "monitoring";
+        case DeviceState::PreAlert: return "reminder";
+        case DeviceState::Paused: return "paused";
+        case DeviceState::AlertInactivity: return "ALERT: inactivity";
+        case DeviceState::AlertSos: return "ALERT: SOS";
     }
     return "?";
 }
@@ -64,8 +64,8 @@ SmsResult UsbGateway::startSms(const std::string& to, const std::string& text) {
     if (gui) out_.print("@ALARM {\"event\":\"sms\",\"to\":" + jsonQuote(to) +
         ",\"text\":" + jsonQuote(text) + ",\"accelerated\":" + (timer.accelerated ? "true" : "false") +
         ",\"forward_id\":" + jsonQuote(forwardId) + "}");
-    out_.print("[ЭМУЛЯЦИЯ SMS -> " + to + "]\n" + text);
-    return SmsResult::Accepted; // сообщение принято эмулятором, оператору связи не передавалось
+    out_.print("[SIMULATED SMS -> " + to + "]\n" + text);
+    return SmsResult::Accepted; // accepted by the simulator, never sent to a carrier
 }
 bool UsbGateway::receiveSms(IncomingSms& out) {
     if (!online_ || inbox_.empty()) return false;
@@ -83,11 +83,11 @@ bool UsbGateway::dial(const std::string& to) {
     if (!online_) return false;
     call_ = CallStatus::Ringing;
     if (gui) out_.print("@ALARM {\"event\":\"call\",\"to\":" + jsonQuote(to) + "}");
-    out_.print("[ЭМУЛЯЦИЯ ЗВОНКА -> " + to + "] гудки; answer — ответить");
+    out_.print("[SIMULATED CALL -> " + to + "] ringing. Type answer to pick up.");
     return true;
 }
 void UsbGateway::hangup() {
-    if (call_ != CallStatus::Idle) out_.print("[ЭМУЛЯЦИЯ ЗВОНКА] завершён");
+    if (call_ != CallStatus::Idle) out_.print("[SIMULATED CALL] ended");
     call_ = CallStatus::Idle;
 }
 void UsbGateway::setOnline(bool online) {
@@ -102,32 +102,32 @@ bool UsbGateway::answer() {
 void LogIndicator::setLed(LedPattern pattern) {
     if (pattern == led_) return;
     led_ = pattern;
-    const char* name = "выключен";
+    const char* name = "off";
     switch (pattern) {
-        case LedPattern::Normal: name = "норма"; break;
-        case LedPattern::NoNetwork: name = "нет сети (имитация)"; break;
-        case LedPattern::Unconfigured: name = "не настроен"; break;
-        case LedPattern::PreAlert: name = "предтревога"; break;
-        case LedPattern::AlertActive: name = "тревога"; break;
-        case LedPattern::LowBattery: name = "низкий заряд"; break;
+        case LedPattern::Normal: name = "normal"; break;
+        case LedPattern::NoNetwork: name = "no network (simulated)"; break;
+        case LedPattern::Unconfigured: name = "unconfigured"; break;
+        case LedPattern::PreAlert: name = "reminder"; break;
+        case LedPattern::AlertActive: name = "alert"; break;
+        case LedPattern::LowBattery: name = "low battery"; break;
         case LedPattern::Off: break;
     }
-    out_.print(std::string(panel_ ? "[LED] " : "[ЭМУЛЯЦИЯ LED] ") + name);
+    out_.print(std::string(panel_ ? "[LED] " : "[SIMULATED LED] ") + name);
 }
 void LogIndicator::setBuzzer(BuzzerPattern pattern) {
     if (pattern == buzzer_) return;
     buzzer_ = pattern;
-    out_.print(std::string(panel_ ? "[ЗУММЕР] " : "[ЭМУЛЯЦИЯ ЗУММЕРА] ") +
-        (pattern == BuzzerPattern::Off ? "выключен" :
-         pattern == BuzzerPattern::PreAlert ? "предтревога" : "напоминание о тревоге"));
+    out_.print(std::string(panel_ ? "[BUZZER] " : "[SIMULATED BUZZER] ") +
+        (pattern == BuzzerPattern::Off ? "off" :
+         pattern == BuzzerPattern::PreAlert ? "reminder" : "alert reminder"));
 }
 void LogIndicator::beep(Beep kind) {
     if (panel_) {
         panel_->beep(kind);
-        out_.print(kind == Beep::Click ? "[PCF8574] OK засчитано" : "[PCF8574] SOS засчитано");
+        out_.print(kind == Beep::Click ? "[PCF8574] OK registered" : "[PCF8574] SOS registered");
         return;
     }
-    out_.print(kind == Beep::Click ? "[ЭМУЛЯЦИЯ КНОПКИ] OK засчитано" : "[ЭМУЛЯЦИЯ КНОПКИ] SOS засчитано");
+    out_.print(kind == Beep::Click ? "[SIMULATED BUTTON] OK registered" : "[SIMULATED BUTTON] SOS registered");
 }
 Bench::Bench(Storage& storage, Console& output, Pcf8574* panel)
     : out_(output), gateway_(output), inputs_(clock_), panel_(panel), indicator_(output, panel),
@@ -135,20 +135,20 @@ Bench::Bench(Storage& storage, Console& output, Pcf8574* panel)
                indicator_, power_, output, &gateway_.timer}) {}
 void Bench::begin(ResetReason reason) {
     if (panel_) {
-        out_.print("ALARM USB BENCH v1 — PCF8574, без SIM. Перемотка и пересылка выключены.\n"
-                   "Справка: help. Состояние входов и выходов: snapshot.");
+        out_.print("ALARM USB BENCH v1 - PCF8574, no SIM. Fast-forward and forwarding disabled.\n"
+                   "Type help for commands or snapshot for I/O status.");
         panel_->poll(now());
-    } else out_.print("ALARM USB BENCH v1 — макет без SIM. SMS и звонки только изображаются в консоли.\n"
-               "Время идёт; wait ускоряет его. Кнопки, LED и зуммер эмулируются. Wi-Fi не подключён.\n"
-               "Справка: help. Состояние: state.");
+    } else out_.print("ALARM USB BENCH v1 - no SIM. SMS and calls are simulated in the console.\n"
+               "Time runs normally. Use wait to speed it up. Buttons, LEDs and buzzer are simulated. Wi-Fi is offline.\n"
+               "Type help for commands or state for status.");
     device_.begin(reason);
     state_ = device_.state();
-    out_.print(std::string("[СОСТОЯНИЕ] ") + stateName(state_));
+    out_.print(std::string("[STATE] ") + stateName(state_));
 }
 void Bench::report() {
     if (device_.state() == state_) return;
     state_ = device_.state();
-    out_.print(std::string("[СОСТОЯНИЕ] ") + stateName(state_));
+    out_.print(std::string("[STATE] ") + stateName(state_));
 }
 void Bench::tick(Millis elapsedMs) {
     if (elapsedMs > 0) {
@@ -174,7 +174,7 @@ void Bench::advance(Millis elapsedMs) {
 }
 void Bench::accept(char byte) {
     if (byte == '\r' || byte == '\n') {
-        if (overflow_) out_.print("[ОШИБКА] Строка длиннее 512 байт: команда полностью отброшена.");
+        if (overflow_) out_.print("[ERROR] Line exceeds 512 bytes. The entire command was discarded.");
         else if (!line_.empty()) command(line_);
         line_.clear();
         overflow_ = false;
@@ -190,7 +190,7 @@ bool Bench::canArm() {
         gateway_.inboxEmpty() && !device_.hasQueuedSms() && device_.state() == DeviceState::Monitoring;
 }
 void Bench::command(const std::string& input) {
-    if (input.size() > kMaxLine) { out_.print("[ОШИБКА] Строка длиннее 512 байт."); return; }
+    if (input.size() > kMaxLine) { out_.print("[ERROR] Line exceeds 512 bytes."); return; }
     const auto line = trim(input);
     if (line.empty() || line[0] == '#') return;
     std::string head, rest;
@@ -203,9 +203,9 @@ void Bench::command(const std::string& input) {
     } else if (head == "forward") {
         gateway_.forwardId.clear();
         if (rest != "off") {
-            if (panel_) out_.print("[ОШИБКА] На стенде PCF8574 пересылка выключена.");
+            if (panel_) out_.print("[ERROR] Forwarding is disabled on the PCF8574 bench.");
             else if (decimal(rest, 20) && canArm()) gateway_.forwardId = rest;
-            else out_.print("[ОШИБКА] Пересылка заблокирована. Проверьте сеть, очередь и отметьтесь кнопкой ОК.");
+            else out_.print("[ERROR] Forwarding blocked. Check the network and queue, then press OK to check in.");
         }
         snapshot();
     } else if (head == "clock") {
@@ -213,74 +213,74 @@ void Bench::command(const std::string& input) {
             Millis stamp = 0;
             for (char c : rest) stamp = 10 * stamp + (c - '0');
             device_.syncTimer(stamp);
-        } else out_.print("[ОШИБКА] clock ожидает время UTC в миллисекундах Unix.");
+        } else out_.print("[ERROR] clock expects UTC milliseconds since the Unix epoch.");
     } else if (head == "snapshot") {
         snapshot();
     } else if (head == "button" && rest == "sos up") {
         inputs_.sosUntil = 0;
     } else if (panel_ && head == "presence" && rest == "off") {
-        return; // Завершение сеанса старого USB-клиента.
+        return; // End the previous USB client session.
     } else if (panel_ && (head == "ok" || head == "sos" || head == "motion" ||
                          head == "button" || head == "presence" || head == "wait")) {
-        out_.print("[ОШИБКА] Физические входы PCF8574. Для имитации и перемотки используйте s3-bench.");
+        out_.print("[ERROR] Physical PCF8574 inputs are active. Use s3-bench for simulation and fast-forward.");
         return;
     } else if (panel_ && (head == "help" || head == "?")) {
-        out_.print("PCF8574: state; snapshot; con ADD +70000000001 ADMIN Тест; con MOTION ON|OFF;\n"
-                   "sms +70000000001 OK; net on|off; answer. Все сообщения локальные.");
+        out_.print("PCF8574: state; snapshot; con ADD +70000000001 ADMIN Test; con MOTION ON|OFF;\n"
+                   "sms +70000000001 OK; net on|off; answer. All messages stay local.");
     } else if (head == "help" || head == "?") {
-        out_.print("help; state; ok; sos; motion; wait 24h (s/m/h/d, до 7d); stop;\n"
-                   "sms <номер> <текст>; net on|off; answer; con <команда прибора>.\n"
-                   "Первый запуск: con ADD +70000000001 ADMIN Тест\n"
-                   "Затем: con TEST; sos; sms +70000000001 OK\n"
-                   "Номера условные: никаких настоящих SMS макет не отправляет.");
+        out_.print("help; state; ok; sos; motion; wait 24h (s/m/h/d, up to 7d); stop;\n"
+                   "sms <number> <text>; net on|off; answer; con <device command>.\n"
+                   "First run: con ADD +70000000001 ADMIN Test\n"
+                   "Then: con TEST; sos; sms +70000000001 OK\n"
+                   "Use fictional numbers. The bench sends no real SMS.");
     } else if (head == "state") {
-        out_.print("[USB-МАКЕТ, БЕЗ SIM] Время макета: " + std::to_string(now() / kSecond) + " с\n" + device_.consoleCommand("STATUS"));
+        out_.print("[USB BENCH, NO SIM] Bench time: " + std::to_string(now() / kSecond) + " s\n" + device_.consoleCommand("STATUS"));
     } else if (head == "stop") {
         if (busy()) device_.checkpoint();
         remaining_ = 0;
-        out_.print("[ВРЕМЯ] Перемотка остановлена; обычное время продолжает идти.");
+        out_.print("[TIME] Fast-forward stopped. Time continues at normal speed.");
     } else if (busy()) {
-        out_.print("[ЗАНЯТ] Идёт перемотка. Дождитесь [ВРЕМЯ] Готово или введите stop.");
+        out_.print("[BUSY] Fast-forward in progress. Wait for [TIME] Done or type stop.");
     } else if (head == "con" && !rest.empty()) {
         const auto reply = device_.consoleCommand(rest);
-        out_.print("[КОНСОЛЬ] " + reply);
+        out_.print("[CONSOLE] " + reply);
         if (gateway_.gui) out_.print("@ALARM {\"event\":\"reply\",\"text\":" + jsonQuote(reply) + "}");
     } else if (head == "sms") {
         std::string sender, text;
         split(rest, sender, text);
-        out_.print(gateway_.inject(sender, text) ? "[ЭМУЛЯЦИЯ ВХОДЯЩЕЙ SMS] принято" : "[ОШИБКА] Формат sms <номер> <текст>; очередь до 8 сообщений.");
+        out_.print(gateway_.inject(sender, text) ? "[SIMULATED INCOMING SMS] accepted" : "[ERROR] Use sms <number> <text>. The queue holds up to 8 messages.");
     } else if (head == "ok" && rest.empty()) {
         inputs_.okUntil = now() + 150;
     } else if (head == "sos" && rest.empty()) {
         inputs_.sosUntil = now() + 3500;
-        out_.print("[ЭМУЛЯЦИЯ КНОПКИ] удерживаем SOS 3,5 с");
+        out_.print("[SIMULATED BUTTON] holding SOS for 3.5 s");
     } else if (head == "button" && rest == "sos down") {
-        inputs_.sosUntil = now() + 5000; // ограничение на случай потери USB при удержании
+        inputs_.sosUntil = now() + 5000; // limit the hold in case USB disconnects
     } else if (head == "presence" && (rest == "on" || rest == "off")) {
         presence_ = rest == "on";
         nextMotion_ = now();
         if (!presence_) inputs_.motionUntil = 0;
-        out_.print("[ДВИЖЕНИЕ] " + rest);
+        out_.print("[MOTION] " + rest);
     } else if (head == "motion" && rest.empty()) {
         inputs_.motionUntil = now() + 2000;
     } else if (head == "wait") {
         Millis ms = 0;
-        if (!duration(rest, ms)) out_.print("[ОШИБКА] wait 30s / 10m / 24h / 7d, от 1s до 7d.");
+        if (!duration(rest, ms)) out_.print("[ERROR] Use wait 30s / 10m / 24h / 7d. Range: 1s to 7d.");
         else if (inputs_.okButtonPressed() || inputs_.sosButtonPressed() || inputs_.motionDetected())
-            out_.print("[ЗАНЯТ] Дождитесь отпускания виртуальной кнопки/датчика.");
+            out_.print("[BUSY] Wait for the virtual button or sensor to be released.");
         else {
             gateway_.forwardId.clear();
             gateway_.timer.accelerated = true;
             remaining_ = ms;
-            out_.print("[ВРЕМЯ] Перемотка на " + rest);
+            out_.print("[TIME] Advancing by " + rest);
         }
     } else if (head == "net" && (rest == "on" || rest == "off")) {
         if (rest == "off") gateway_.forwardId.clear();
         gateway_.setOnline(rest == "on");
-        out_.print("[ЭМУЛЯЦИЯ СЕТИ] " + rest);
+        out_.print("[SIMULATED NETWORK] " + rest);
     } else if (head == "answer" && rest.empty()) {
-        out_.print(gateway_.answer() ? "[ЭМУЛЯЦИЯ ЗВОНКА] ответили" : "[ОШИБКА] Сейчас нет звонка.");
-    } else out_.print("[ОШИБКА] Неизвестная команда или аргументы. Справка: help");
+        out_.print(gateway_.answer() ? "[SIMULATED CALL] answered" : "[ERROR] No call in progress.");
+    } else out_.print("[ERROR] Unknown command or invalid arguments. Type help for commands.");
     device_.tick();
     report();
 }
@@ -293,7 +293,7 @@ void Bench::pump() {
     }
     if (!busy()) {
         device_.checkpoint();
-        out_.print("[ВРЕМЯ] Готово");
+        out_.print("[TIME] Done");
     }
 }
 

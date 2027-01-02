@@ -4,7 +4,7 @@
 #include "alarm/device.h"
 #include "pcf8574.h"
 
-// Без Arduino, модема и сетевых библиотек: этот же макет проверяется native-тестами.
+// The same bench runs in native tests without Arduino, modem or networking libraries.
 namespace alarmbench {
 using namespace alarmcore;
 std::string jsonQuote(const std::string& text);
@@ -23,9 +23,9 @@ class UsbGateway final : public SmsGateway {
 public:
     explicit UsbGateway(Console& output) : out_(output) {}
     bool networkRegistered() override { return online_; }
-    int signalPercent() override { return -1; }  // реальный сигнал не измеряем
+    int signalPercent() override { return -1; }  // no physical signal measurement
     SmsResult startSms(const std::string& to, const std::string& text) override;
-    SmsResult pollSms() override { return SmsResult::Unknown; }  // USB всегда завершает сразу
+    SmsResult pollSms() override { return SmsResult::Unknown; }  // USB always completes immediately
     void cancelSms() override {}
     bool receiveSms(IncomingSms& out) override;
     bool dial(const std::string& to) override;
@@ -73,7 +73,7 @@ private:
 
 class UsbPower final : public PowerMonitor {
 public:
-    bool externalPower() override { return true; } // условие USB-макета, не измерение
+    bool externalPower() override { return true; } // bench assumption, not a measurement
     int batteryPercent() override { return -1; }
 };
 
@@ -83,9 +83,9 @@ public:
     Bench(Storage& storage, Console& output, Pcf8574* panel = nullptr);
     void begin(ResetReason reason = ResetReason::PowerOn);
     void tick(Millis elapsedMs);
-    void accept(char byte); // CR, LF, CRLF; слишком длинная строка отбрасывается целиком
+    void accept(char byte); // Accept CR, LF and CRLF. Discard overlong lines in full.
     void command(const std::string& line);
-    // Небольшая порция перемотки за один loop(), чтобы USB и watchdog обслуживались.
+    // Advance time in small steps on each loop() to service USB and the watchdog.
     void pump();
     void snapshot();
     bool busy() const { return remaining_ > 0; }

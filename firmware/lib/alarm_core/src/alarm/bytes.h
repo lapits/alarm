@@ -1,6 +1,6 @@
 #pragma once
 
-// Простая двоичная сериализация для энергонезависимой памяти.
+// Simple binary serialization for nonvolatile storage.
 
 #include <cstdint>
 #include <string>
@@ -34,7 +34,7 @@ private:
     std::vector<uint8_t> buf_;
 };
 
-// Читает с проверкой границ: при выходе за конец ok() становится false.
+// Bounds-checked reader. Reading past the end makes ok() return false.
 class ByteReader {
 public:
     explicit ByteReader(const std::vector<uint8_t>& data) : data_(data) {}

@@ -19,6 +19,8 @@ Next we’ll connect the breadboard to the controller and check whether holding 
 
 **Delivery to a real phone is unconfirmed.** In a separate cellular test on December 8, the modem registered on the network, but the SMS attempt timed out. Do not rely on this prototype for emergency response.
 
+The [English build verification](https://github.com/lapits/alarm/blob/pc-simulator/docs/verification-2027-01-02.md) covers both firmware branches and the desktop app.
+
 ## Explore the project
 
 | If you want to… | Start here |
@@ -28,8 +30,8 @@ Next we’ll connect the breadboard to the controller and check whether holding 
 | Build the firmware or run the simulator | [Firmware guide for the prototype branch](https://github.com/lapits/alarm/blob/pc-simulator/firmware/README.md) |
 | Look up a device command | [SMS command reference](docs/sms-commands.md) |
 | See which hardware is on the bench | [Hardware overview](https://github.com/lapits/alarm/blob/pc-simulator/hardware/README.md) |
-| Assemble the physical buttons, PIR and LEDs | [PCF8574 wiring guide and map (Russian)](https://github.com/lapits/alarm/blob/pc-simulator/hardware/pcf8574.md) |
-| Follow the build in Russian | [«Я в порядке» · журнал разработки](https://github.com/lapits/alarm/blob/pc-simulator/media/README.md) |
+| Assemble the physical buttons, PIR and LEDs | [PCF8574 wiring guide and map](https://github.com/lapits/alarm/blob/pc-simulator/hardware/pcf8574.md) |
+| Follow the build | [I’m OK engineering diary](https://github.com/lapits/alarm/blob/pc-simulator/media/README.md) |
 
 The `main` branch contains the initial firmware core and its tests. The [`pc-simulator` branch](https://github.com/lapits/alarm/tree/pc-simulator) contains the USB bench firmware, desktop app and website source.
 

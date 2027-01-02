@@ -1,6 +1,6 @@
 #pragma once
 
-// Форматирование времени и длительностей для текстов сообщений.
+// Format times and durations for messages.
 
 #include <cstdint>
 #include <string>
@@ -9,16 +9,16 @@
 
 namespace alarmcore::fmt {
 
-// «2 сут 3 ч», «5 ч 12 мин», «40 мин», «меньше минуты».
+// Examples: 2 d 3 h, 5 h 12 min, 40 min, less than a minute.
 std::string duration(Millis ms);
 
-// Местное время «ДД.ММ ЧЧ:ММ».
+// Local date and time (DD.MM HH:MM).
 std::string dateTime(int64_t utc, int tzMinutes);
 
-// Местное время «ЧЧ:ММ».
+// Local time (HH:MM).
 std::string clock(int64_t utc, int tzMinutes);
 
-// Номер местных суток (дни от 1970-01-01) и секунды от местной полуночи.
+// Local day number since 1970-01-01 and seconds since local midnight.
 int64_t localDay(int64_t utc, int tzMinutes);
 int64_t localSecondOfDay(int64_t utc, int tzMinutes);
 

@@ -18,7 +18,7 @@ std::optional<int> parseInt(const std::string& s) {
     return v;
 }
 
-// «12h» или «3d» (регистр не важен), от 1 часа до 30 суток.
+// Accept 12h or 3d syntax in either case, from 1 hour to 30 days.
 std::optional<Millis> parsePause(const std::string& s) {
     if (s.size() < 2) return std::nullopt;
     char unit = s.back();
@@ -197,7 +197,7 @@ std::string CommandProcessor::add(const std::vector<std::string>& words) {
     Contact& c = next.contacts[static_cast<size_t>(idx)];
     if (c.admin && !admin && settings_.adminCount() == 1) return msg::lastAdmin();
     c.admin = admin;
-    if (!name.empty()) c.name = name;  // без имени в команде — имя не меняется
+    if (!name.empty()) c.name = name;  // keep the old name when the command omits it
     return commit(next, msg::contactSaved(c, false));
 }
 

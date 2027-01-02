@@ -1,15 +1,15 @@
 # Context
 
-Кнопки и SMS уже эмулируются на ESP32-S3 по USB. Пользователь 15.11.2026 выбрал два окна с реальной платой и уточнил, что SMS.ru достаточно отправлять сообщения на его телефон; ответы в сервисе не обязательны. Cognee alarm опрошен, подходящих заметок нет.
+The ESP32-S3 already emulates button presses and SMS over USB. On 15 November 2026 the user chose two windows connected to the physical board. The SMS.ru integration only needs to send messages to a phone. Replies through the service are optional. A search of the Alarm project memory in Cognee returned no relevant notes.
 
 # Decisions
 
-Одна программа Python/Tk открывает два самостоятельных окна с общей USB-сессией. Это исключает конфликт двух приложений за COM-порт. Основная логика не переписывается на Python. Существующая текстовая консоль сохраняется; строки @ALARM содержат JSON с состоянием и целым сообщением, включая переносы строк.
+One Python/Tk application opens two independent windows that share a USB session. This avoids contention for the COM port. The board runs the existing core logic. The text console remains available. Lines prefixed with `@ALARM` carry JSON snapshots and complete messages, including embedded line breaks.
 
-SOS отправляет нажатие и отпускание, короткое нажатие не вызывает тревогу. При потере USB виртуальное удержание ограничено пятью секундами. Присутствие генерирует импульс движения каждые шесть секунд; отсутствие прекращает импульсы, а не мгновенно поднимает тревогу. Обычные интервалы 24 часа и 15 минут сохраняются, доступна перемотка. При перемотке платная отправка выключается до ручного включения, чтобы повторы не расходовали баланс.
+The SOS control sends press and release events. A short press does not trigger an alert. A virtual hold is limited to five seconds if USB disconnects. Presence generates one motion pulse every six seconds. Switching to absence stops the pulses and leaves the timer running. The normal 24-hour threshold and 15-minute grace period remain available along with time skipping. Skipping time disables paid forwarding until the user explicitly re-enables it, preventing repeat alerts from spending credit.
 
-Телефон показывает исходящие тексты прошивки и позволяет отправлять локальные SMS от выбранного контакта. Реальный SMS.ru — отдельный исходящий транспорт через интернет компьютера, не модем платы и не Wi-Fi платы. API-ключ хранится только в памяти процесса и не попадает в файлы, логи и Cognee. Запросы идут HTTPS POST. Подтверждение принятия сервисом не отображается как доставка на телефон. При неопределённом исходе запроса автоматического повтора нет. Лимит макета — десять запросов реальной отправки за запуск и один в минуту.
+The phone window displays outgoing firmware messages and accepts local SMS replies from the selected contact. SMS.ru provides a separate outgoing channel over the PC’s internet connection. It uses neither the board’s modem nor its Wi-Fi. The process keeps the API key only in memory and never writes it to files, logs or Cognee. Requests use HTTPS POST. The app distinguishes service acceptance from delivery to the phone. It never automatically retries a request with an unknown outcome. The bench allows up to ten live send requests per run and one per minute.
 
 # Risks / Trade-offs
 
-Для макета нужен подключённый ПК. Потеря USB явно отображается, повторная отправка команд после переподключения не выполняется. Отправка через SMS.ru требует ключа, баланса и разрешённого отправителя по условиям сервиса; без учётных данных можно проверить код и ответы на подставных HTTP-ответах, но не реальную доставку.
+The bench requires a connected PC. The app shows USB disconnection and never replays commands after reconnection. SMS.ru requires an API key, credit and an authorized sender under the service terms. Mock HTTP responses can test request and response handling without credentials. Live delivery requires a separate test.

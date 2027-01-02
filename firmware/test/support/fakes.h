@@ -1,7 +1,7 @@
 #pragma once
 
-// Фейковые реализации портов ядра для тестов на ПК.
-// Всё управляется из теста: время, уровни входов, сеть, входящие SMS, ответы на звонки.
+// Test doubles for the device core ports on a PC.
+// Tests control time, input levels, network service, incoming SMS and call responses.
 
 #include <deque>
 #include <map>
@@ -29,7 +29,7 @@ public:
     void advance(Millis ms) { mono_ += ms; }
     void setMono(Millis ms) { mono_ = ms; }
 
-    // Настенное время идёт вместе с монотонным с момента установки.
+    // Once set, wall time advances with monotonic time.
     void setUtc(int64_t utc) {
         utcKnown_ = true;
         utcAtSet_ = utc;
@@ -131,7 +131,7 @@ public:
 
     void receive(const std::string& sender, const std::string& text) { inbox.push_back({sender, text}); }
 
-    // Сообщения, отправленные на конкретный номер.
+    // Messages sent to a specific number.
     std::vector<std::string> sentTo(const std::string& to) const {
         std::vector<std::string> out;
         for (const auto& s : sent)
@@ -141,7 +141,7 @@ public:
 
     bool network = true;
     int signal = 70;
-    std::deque<bool> sendResults;  // сценарий результатов отправки: false — сбой
+    std::deque<bool> sendResults;  // scripted send outcomes (false means failure)
     int sendAttempts = 0;
     bool holdSend = false;
     std::optional<SentSms> pending;
@@ -149,7 +149,7 @@ public:
     std::vector<SentSms> sent;
     std::deque<alarmcore::IncomingSms> inbox;
 
-    std::map<std::string, bool> answerOn;  // номер -> ответит ли на звонок
+    std::map<std::string, bool> answerOn;  // number mapped to whether the contact will answer
     std::vector<std::string> dialed;
     std::string currentCall;
     alarmcore::CallStatus status = alarmcore::CallStatus::Idle;

@@ -28,7 +28,7 @@ The device accepts SMS commands from up to five saved contacts. It silently igno
 | `CALL` | Enables or disables voice calls during an alert. Default off. | `CALL ON` |
 | `SOUND` | Enables or disables the sound after an alert is sent. Default off. | `SOUND ON` |
 | `HEARTBEAT` | Sends a device health message every 1 to 30 days, or disables it with `OFF`. | `HEARTBEAT 7` |
-| `NAME` | Sets the device name used in messages, up to 20 characters. The factory default means “Alarm button.” | `NAME Home` |
+| `NAME` | Sets the device name used in messages, up to 20 characters. The factory default is `Alarm button`. | `NAME Home` |
 
 ## Contact numbers and names
 

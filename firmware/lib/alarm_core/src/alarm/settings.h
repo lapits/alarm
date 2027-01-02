@@ -1,6 +1,6 @@
 #pragma once
 
-// Настройки прибора и список контактов. Хранятся в энергонезависимой памяти.
+// Device settings and contacts in nonvolatile storage.
 
 #include <cstdint>
 #include <string>
@@ -12,7 +12,7 @@ namespace alarmcore {
 
 struct Contact {
     std::string phone;  // E.164
-    std::string name;   // может быть пустым
+    std::string name;   // may be empty
     bool admin = false;
 };
 
@@ -28,11 +28,11 @@ struct Settings {
 
     int timeoutHours = 24;
     int graceMinutes = 15;
-    bool motionSensor = false;  // датчик движения тоже считается активностью (кнопка — всегда)
+    bool motionSensor = false;  // count motion as activity in addition to button presses
     bool callOnAlert = false;
     bool alertSound = false;
-    int heartbeatDays = 7;  // 0 — heartbeat выключен
-    std::string deviceName = "Тревожная кнопка";
+    int heartbeatDays = 7;  // 0 disables heartbeats
+    std::string deviceName = "Alarm button";
     std::vector<Contact> contacts;
 
     Millis timeoutMs() const { return timeoutHours * kHour; }
@@ -41,13 +41,13 @@ struct Settings {
     int adminCount() const;
     bool configured() const { return adminCount() > 0; }
 
-    // Индекс контакта, с которым совпадает номер отправителя, или -1.
+    // Index of the contact matching the sender, or -1.
     int findContact(const std::string& sender) const;
 
-    // Как называть контакт в сообщениях: имя, а если его нет — номер.
+    // Use the contact name if available, otherwise the phone number.
     std::string displayName(int index) const;
 
-    // Все значения в допустимых диапазонах.
+    // Check that all values fall within their allowed ranges.
     bool valid() const;
 };
 
@@ -56,11 +56,11 @@ constexpr const char* kSettingsKey = "cfg";
 
 std::vector<uint8_t> serializeSettings(const Settings& s);
 
-// false — данные битые, другой версии схемы или вне диапазонов; out не меняется.
+// Return false on corrupted data, schema mismatch or out-of-range values. Leave out unchanged.
 bool deserializeSettings(const std::vector<uint8_t>& data, Settings& out);
 
-// При отсутствии или порче данных возвращает значения по умолчанию
-// (без контактов, то есть прибор «не настроен»).
+// Missing or invalid data restores the defaults
+// without contacts, leaving the device unconfigured.
 Settings loadSettings(Storage& storage);
 bool saveSettings(Storage& storage, const Settings& s);
 

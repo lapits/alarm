@@ -1,17 +1,19 @@
-# Я в порядке
+# I’m OK · Engineering diary
 
-Дневник разработки домашнего прибора для тех, кто живёт один. Хочу, чтобы человек мог одним нажатием сообщить прибору, что у него всё в порядке. Если он пропустит привычное время, прибор сначала напомнит о себе дома. Если ответа по-прежнему нет, по замыслу сообщение получит близкий человек.
+I’m building a home check-in device for people who live alone. The idea is simple. Press one button to start the next check-in period. If a check-in is overdue, the device should first remind the person at home. If there is still no response, it should notify someone they trust.
 
-**Сейчас это стендовый прототип.** Доставку сообщения на реальный телефон ещё предстоит подтвердить. Полагаться на прибор для вызова помощи пока нельзя.
+**This is a bench prototype.** Delivery to a real phone remains unverified. Do not rely on it for emergency assistance.
 
-## Журнал проверок
+## What the tests showed
 
-| Дата | Вопрос | Что удалось проверить |
+| Date | Question | Observation |
 | --- | --- | --- |
-| 31 декабря 2026 | [Что меняется при нажатии кнопки?](../hardware/breadboard-check-2026-12-31.md) | При нажатии верхней кнопки мультиметр показал 9,79 кОм. После отпускания цепь снова разомкнулась. Плата к макетке ещё не подключена. |
-| 25 декабря 2026 | [Заметит ли программа отсутствие расширителя?](../hardware/pcf8574-board-check.md) | Приложение показало потерю связи с модулем. Счётчики физических входов остались на нуле, отсчёт времени продолжился. |
-| 19 декабря 2026 | [Что будет, если оставить таймер в покое на полчаса?](../hardware/usb-stability-2026-12-19.md) | За 30 минут без перемотки компьютер получил от платы 2 416 снимков состояния. Сбросов и неожиданных тревог не было. |
+| December 31, 2026 | [What changes when I press the button?](../hardware/breadboard-check-2026-12-31.md) | The meter read 9.79 kΩ with the check-in button pressed. Releasing it opened the circuit again. The controller was disconnected. |
+| December 25, 2026 | [Can the app tell that the expander is missing?](../hardware/pcf8574-board-check.md) | The app reported the expander offline. All physical input counters stayed at zero. |
+| December 19, 2026 | [Will the clock keep counting down over USB?](../hardware/usb-stability-2026-12-19.md) | The PC received 2,416 snapshots over 30 minutes of real time. There were no resets or unexpected alerts. |
 
-**Следующий вопрос.** Если человек нажал кнопку один раз и держит её несколько секунд, сколько нажатий увидит программа? Для этой проверки нужны физическая кнопка, расширитель и счётчик событий на компьютере.
+## Next experiment
 
-[Схема макета](../hardware/pcf8574.md) · [Ход разработки](../README.md) · [Обсудить домашнее испытание](https://lapits.github.io/alarm/#support)
+If I press the check-in button and hold it for five seconds, how many presses will the software count? I’ll connect the physical button through the expander and compare the counter on the PC before, during and after the press.
+
+[Wiring guide](../hardware/pcf8574.md) · [Project overview](../README.md) · [Discuss a home trial](https://lapits.github.io/alarm/#support)

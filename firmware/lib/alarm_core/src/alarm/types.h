@@ -1,24 +1,24 @@
 #pragma once
 
-// Общие перечисления, которые нужны сразу нескольким модулям.
+// Enums shared across modules.
 
 #include <cstdint>
 
 namespace alarmcore {
 
 enum class AlertType : uint8_t {
-    Inactivity = 0,  // долго нет активности
-    Sos = 1,         // нажата кнопка SOS
+    Inactivity = 0,  // extended inactivity
+    Sos = 1,         // SOS button pressed
 };
 
-// Что показывать в STATUS и уведомлениях как «состояние прибора».
+// Device state shown in STATUS and notifications.
 enum class DeviceState : uint8_t {
-    Unconfigured,     // нет администратора
-    Monitoring,       // наблюдение
-    PreAlert,         // предтревога
-    Paused,           // пауза
-    AlertInactivity,  // тревога неактивности
-    AlertSos,         // тревога SOS
+    Unconfigured,     // no administrator
+    Monitoring,       // monitoring
+    PreAlert,         // reminder
+    Paused,           // paused
+    AlertInactivity,  // inactivity alert
+    AlertSos,         // SOS alert
 };
 
 }  // namespace alarmcore

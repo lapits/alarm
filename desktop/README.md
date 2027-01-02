@@ -1,32 +1,32 @@
 # Try the device and phone on a Windows PC
 
-Double-click `start.cmd` in this folder. Two windows share one USB connection. The **device** window supplies buttons and motion. The **phone** window shows what a trusted contact would receive and lets you reply. The alert decisions run on the connected ESP32-S3. The prototype’s on-screen controls are in Russian. The actions below give their English meanings.
+Double-click `start.cmd` in this folder. Two windows share one USB connection. The **device** window supplies buttons and motion. The **phone** window shows what a trusted contact would receive and lets you reply. The alert decisions run on the connected ESP32-S3. The app uses English controls. It displays incoming messages in the language used by the board.
 
 ## Physical controls with PCF8574
 
 The app detects [`s3-pcf8574`](../hardware/pcf8574.md) when USB connects. The device window then shows the I²C address, link status, pin levels and counters instead of the virtual inputs and time jumps. The phone stays local. Hardware and virtual builds keep separate settings. The app adds a test administrator if the contact list is empty.
 
-Release both physical buttons after power-up or bus recovery. Verify P2 with a meter before selecting **Учитывать движение**. The switch becomes available once the sensor has had 30 seconds to warm up and P2 has gone low. The application preserves that setting across reconnects. A PIR pulse is visible even when motion monitoring is off. Two separate pulses within two minutes count as activity when enabled. Use the phone window to acknowledge SOS with `OK`.
+Release both physical buttons after power-up or bus recovery. Verify P2 with a meter before selecting **Monitor motion**. The switch becomes available once the sensor has had 30 seconds to warm up and P2 has gone low. The application preserves that setting across reconnects. A PIR pulse is visible even when motion monitoring is off. Two separate pulses within two minutes count as activity when enabled. Use the phone window to acknowledge SOS with `OK`.
 
 ## Connect the virtual bench
 
 1. Plug the board into the computer through **ESP-USB**. The USB bench firmware needs no SIM or battery. See the [USB setup](../docs/usb-bench.md) for the port and firmware.
-2. Close any serial console using that port. Launch `start.cmd`, select the board’s COM port and use the connect control beside it. Windows assigned COM8 on our bench.
+2. Close any serial console using that port. Launch `start.cmd`, select the board’s COM port and select **Connect**. Windows assigned COM8 on our bench.
 3. If the board has no saved contacts, the app adds a fictional administrator, `+70000000001`. Motion monitoring starts enabled, with nobody present in the simulated room.
 
-Closing the device window closes both windows, releases the virtual SOS button and stops motion pulses. If you close only the phone window, press **F2** in the device window or use its phone button to bring it back.
+Closing the device window closes both windows, releases the virtual SOS button and stops motion pulses. If you close only the phone window, press **F2** in the device window or select **Phone** to bring it back.
 
 ## Try a missed check-in or an SOS
 
 | Action | What to look for |
 | --- | --- |
-| Press the check-in button | The board records activity and restarts the normal timer. |
+| Press **I’M OK** | The board records activity and restarts the normal timer. |
 | Tap SOS, then try holding it for two seconds | A tap leaves monitoring active. A hold raises SOS and puts a message in the phone window. |
-| Acknowledge with `OK` in the phone window | The simulated reply reaches the board and acknowledges the alert. |
-| Select the option for a person moving | The board receives a motion pulse every six seconds. The second pulse confirms activity. |
-| Select the option for an empty room | Pulses stop. The inactivity timer keeps counting. |
-| With nobody present, advance by 24 hours, then 15 minutes | With the default settings, the first step starts the local reminder. The second raises the inactivity alert and shows a text in the phone window. |
-| Turn off the simulated network and send `TEST` from the phone window | The response waits in the queue and appears when the network returns. |
+| Select **Acknowledge (OK)** in the phone window | The simulated reply reaches the board and acknowledges the alert. |
+| Select **Someone is moving** | The board receives a motion pulse every six seconds. The second pulse confirms activity. |
+| Select **Empty room** | Pulses stop. The inactivity timer keeps counting. |
+| With **Empty room** selected, press **+ 24 hours**, then **+ 15 min** | With the default settings, the first step starts the local reminder. The second raises the inactivity alert and shows a text in the phone window. |
+| Clear **Network on** and select **Test** in the phone window | The response waits in the queue and appears when the network returns. |
 
 The board keeps its configured intervals between runs. If someone changed them with an SMS command, use those intervals for the test. Wait for a time jump to finish before changing device state. Messages in the phone window come from the firmware and travel locally over USB at no charge. The app supplies PC time over USB so the board can [restore the countdown after a restart](../docs/usb-bench.md#timer-recovery-without-a-sim).
 
@@ -46,7 +46,7 @@ Enable paid forwarding in that dialog when ready. Each new outgoing device messa
 
 Install Python with Tkinter and pyserial. On the bench PC, the launcher uses `%USERPROFILE%\.platformio\penv\Scripts\pythonw.exe`. On another machine with Python and Tk installed, run `pip install pyserial` and then `python desktop/app.py` from the repository root.
 
-The GUI uses the `s3-bench` firmware’s `@ALARM` serial protocol. Each line contains a JSON event of type `snapshot`, `sms`, `call` or `reply`. JSON escaping preserves message text, including Cyrillic, quotes and line breaks. The text console remains available.
+The GUI uses the `@ALARM` serial protocol on both USB firmware profiles. Each line contains a JSON event of type `snapshot`, `sms`, `call` or `reply`. JSON escaping preserves message text, including Cyrillic, quotes and line breaks. The app also handles `[ERROR]`, `[BUSY]`, `[I2C ERROR]` and `[NVS ERROR]` console messages, including the equivalent tags from earlier firmware.
 
 Run the desktop tests with the windows hidden:
 

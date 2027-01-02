@@ -4,7 +4,7 @@ namespace alarmbench {
 using namespace alarmcore;
 
 void Pcf8574::fault() {
-    // Попытаться погасить выходы. Если шина оборвана, защёлка может остаться включённой.
+    // Try to turn outputs off. If the bus is down, the latch may stay on.
     if (online_ && latch_ != 0xff) bus_.writeByte(address_, 0xff);
     online_ = false;
     fresh_ = false;
@@ -13,7 +13,7 @@ void Pcf8574::fault() {
     nextPoll_ = now_ + kRetry;
     if (!reportedFault_) {
         reportedFault_ = true;
-        out_.print("[ОШИБКА I2C] PCF8574: проверьте питание, адрес и проводку. Входы недоступны.");
+        out_.print("[I2C ERROR] PCF8574 inputs unavailable. Check power, address and wiring.");
     }
 }
 
@@ -22,12 +22,12 @@ void Pcf8574::poll(Millis now) {
     fresh_ = false;
     if (now < nextPoll_) return;
     if (online_ && now - nextPoll_ > 100) {
-        // Длинный разрыв нельзя считать непрерывным удержанием SOS.
+        // A long gap in sampling breaks the continuous SOS hold.
         fault();
         return;
     }
     if (!online_) {
-        // Линии с единицей отпущены. Не переносим в защёлку нули с кнопок.
+        // High bits release the pins. Never copy lows from the buttons into the output latch.
         latch_ = 0xff;
         if (!bus_.writeByte(address_, latch_)) return fault();
     }
@@ -39,22 +39,22 @@ void Pcf8574::poll(Millis now) {
         online_ = true;
         reportedFault_ = false;
         pirStart_ = now + kWarmup;
-        out_.print("[PCF8574] Связь установлена. Отпустите кнопки. Прогрев PIR 30 с.");
+        out_.print("[PCF8574] Connected. Release both buttons. PIR warm-up takes 30 s.");
     }
     nextPoll_ = now + kPoll;
     const bool wasMotion = motionDetected();
     sample_ = value;
     fresh_ = true;
-    // При старте и после обрыва ждём отпускания каждой кнопки и покоя датчика.
+    // Wait for button release and an idle sensor at startup and after a disconnect.
     armed_ |= value & (kOk | kSos);
     if (!pirReady() && now >= pirStart_ && !(value & kPir)) {
         armed_ |= kPir;
-        out_.print("[PCF8574] PIR готов.");
+        out_.print("[PCF8574] PIR ready.");
     }
     if (motionDetected() && !wasMotion) {
         ++pirCount_;
         motionStart_ = now;
-        out_.print("[PCF8574] Импульс PIR.");
+        out_.print("[PCF8574] PIR pulse.");
     }
 }
 
@@ -115,7 +115,7 @@ void Pcf8574::render(LedPattern led, BuzzerPattern sound) {
         buzz |= reminder < 900 && reminder % 300 < 120;
     if (buzz) active |= kBuzzer;
 
-    // Только P3–P5 могут притягиваться к земле. P0–P2, P6 и P7 остаются входами.
+    // Only P3-P5 may drive low. P0-P2, P6 and P7 remain inputs.
     const auto value = static_cast<uint8_t>(~active);
     if (value == latch_) return;
     if (!bus_.writeByte(address_, value)) return fault();

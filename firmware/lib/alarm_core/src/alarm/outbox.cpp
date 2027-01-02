@@ -28,12 +28,12 @@ void Outbox::push(const std::string& to, const std::string& text, MsgKind kind) 
     item.seq = nextSeq_++;
 
     if (items_.size() >= kCapacity) {
-        // Вытесняем самое старое сообщение с наименьшим приоритетом, но не важнее нового.
+        // Evict the oldest message at the lowest priority, unless it outranks the new one.
         auto victim = std::min_element(items_.begin(), items_.end(), [](const Item& a, const Item& b) {
             if (a.priority != b.priority) return a.priority < b.priority;
             return a.seq < b.seq;
         });
-        if (victim->priority > item.priority) return;  // очередь забита более важными
+        if (victim->priority > item.priority) return;  // all queued messages outrank this one
         items_.erase(victim);
     }
     items_.push_back(item);
@@ -53,12 +53,12 @@ std::optional<SmsResult> Outbox::process(Millis now, SmsGateway& gateway) {
     SmsResult result;
     if (inFlight_) {
         best = std::find_if(items_.begin(), items_.end(), [this](const Item& i) { return i.seq == *inFlight_; });
-        if (best == items_.end()) {  // отбой, подтверждение, новый раунд или вытеснение
+        if (best == items_.end()) {  // all clear, acknowledgment, new round or eviction
             gateway.cancelSms();
             inFlight_.reset();
             return std::nullopt;
         }
-        // Даже при потере сети освобождаем шлюз по результату или таймауту.
+        // Release the gateway on completion or timeout even after a network outage.
         result = gateway.pollSms();
         if (result == SmsResult::Pending && now - startedAt_ >= kSendTimeout) {
             gateway.cancelSms();

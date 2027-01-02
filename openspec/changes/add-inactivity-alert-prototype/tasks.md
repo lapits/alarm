@@ -1,79 +1,79 @@
 # Tasks
 
-<!-- Этап 1 (группы 1–5): софт, делается целиком на ПК без железа.
-     Stage 2 (groups 6–7) covers hardware integration.
-     Этап 3 (группы 8–9): сборка и испытания. -->
+<!-- Stage 1 (groups 1–5) covers software and runs entirely on a PC without device hardware.
+     Stage 2 (groups 6–7) covers the physical device.
+     Stage 3 (groups 8–9) covers assembly and testing. -->
 
-## 1. Этап 1 · Каркас прошивки
+## 1. Stage 1 · Firmware structure
 
-- [x] 1.1 Создать проект PlatformIO в `firmware/` с окружениями `esp32` (Arduino-ESP32, плата с A7670E) и `native` (Unity). Проверка: `pio run -e esp32` собирает пустой скетч, `pio test -e native` проходит тривиальный тест.
-- [x] 1.2 Описать в `firmware/lib/alarm_core/` интерфейсы портов: `Clock` (монотонное + настенное время), `Storage`, `SmsGateway` (отправка, приём, звонок, состояние сети), `Indicator` (LED и зуммер), `PowerMonitor`. Входные события: кнопки, PIR, SMS, питание. Проверка: ядро собирается в `native` без заголовков Arduino.
-- [x] 1.3 Сделать фейки портов в `firmware/test/support/`: управляемые часы, память, журнал отправленных SMS, сценарий входящих SMS и сети. Проверка: пример-тест с перемоткой фейковых часов проходит.
-- [x] 1.4 Написать `firmware/README.md`: структура, сборка, прошивка, запуск тестов. Проверка: команды из README выполняются как написано.
+- [x] 1.1 Create a PlatformIO project in `firmware/` with `esp32` (Arduino-ESP32 on a board with A7670E) and `native` (Unity) environments. Verify that `pio run -e esp32` builds an empty sketch and `pio test -e native` passes a basic test.
+- [x] 1.2 Define ports in `firmware/lib/alarm_core/` for `Clock` (monotonic and wall time), `Storage`, `SmsGateway` (send, receive, call and network status), `Indicator` (LED and buzzer) and `PowerMonitor`. Accept events from buttons, PIR, SMS and power. Verify that the core builds under `native` without Arduino headers.
+- [x] 1.3 Add fake ports under `firmware/test/support/` with a controllable clock, memory, an outgoing SMS log and scripted inbound messages and network conditions. Run a sample test that advances the fake clock.
+- [x] 1.4 Document the layout, build, flashing and tests in `firmware/README.md`. Verify the commands as written.
 
-## 2. Этап 1 · Настройки и SMS-команды
+## 2. Stage 1 · Settings and SMS commands
 
-- [x] 2.1 Реализовать модель настроек: порог, льготный период, датчик движения, дозвон, звук после тревоги, heartbeat, имя прибора, до 5 контактов с ролями и именами. Значения по умолчанию и диапазоны из спецификаций. Сериализация с версией схемы через `Storage`. Проверка: тесты на значения по умолчанию, отклонение значений вне диапазона, сохранение и чтение (включая кириллические имена), переход в `UNCONFIGURED` при несовпадении версии.
-- [x] 2.2 Реализовать нормализацию номеров в E.164 (любые страны, `8…` → `+7…`), проверку имени контакта (до 20 символов UTF-8) и сопоставление отправителя по последним 10 цифрам. Проверка: табличные тесты форматов, имён и сопоставления.
-- [x] 2.3 Реализовать разбор и выполнение всех команд из `remote-configuration`: роли, имена, повторный `ADD`, предел 5 контактов, ответы-подтверждения, ошибки с подсказкой `HELP`, игнор чужих номеров, запрет удалить или разжаловать последнего `admin`. Проверка: по тесту на каждый сценарий спецификации `remote-configuration`.
-- [x] 2.4 Сделать канал USB-консоли поверх того же обработчика, без проверки номера. Пока нет `admin`, SMS-команды не принимаются. Проверка: тесты сценариев «Новый прибор» и «Добавление первого администратора».
-- [x] 2.5 Написать справочник команд `docs/sms-commands.md`. Проверка: тест сверяет текст ответа `HELP` со списком команд в справочнике.
+- [x] 2.1 Implement settings for threshold, grace period, motion sensing, calls, sound after alert transmission, heartbeat, device name and up to five contacts with names and roles. Use the specified defaults and ranges and serialize with a schema version through `Storage`. Test defaults, range rejection, saving and loading (including Cyrillic names) and fallback to `UNCONFIGURED` on a version mismatch.
+- [x] 2.2 Normalize international numbers to E.164, including `8…` → `+7…`. Validate names up to 20 UTF-8 characters and match senders by the last ten digits. Write table-driven tests for number formats, names and matching.
+- [x] 2.3 Parse and execute all `remote-configuration` commands. Cover roles, names, repeated `ADD`, the five-contact limit, confirmation replies, error messages suggesting `HELP`, ignoring unknown numbers and preventing removal or demotion of the last `admin`. Cover each specification scenario with a test.
+- [x] 2.4 Use the same handler for the USB console without checking the sender number. Reject SMS commands until an `admin` exists. Test the “New device” and “Adding the first administrator” scenarios.
+- [x] 2.5 Write the command reference in `docs/sms-commands.md`. Test the `HELP` reply against the command list in the reference.
 
-## 3. Этап 1 · Наблюдение за активностью
+## 3. Stage 1 · Activity monitoring
 
-- [x] 3.1 Реализовать подавление дребезга кнопок и измерение удержания: короткое нажатие «Я в порядке», SOS от 2 с. Проверка: тесты на короткое и длинное нажатие, дребезг, удержание меньше 2 с.
-- [x] 3.2 Реализовать подтверждение движения (2 срабатывания в окне 2 минуты), кнопку как всегда засчитываемую активность и включение датчика движения командой `MOTION`. Проверка: тесты сценариев «Источники активности» и «Подтверждение движения».
-- [x] 3.3 Реализовать автомат `MONITORING → PRE_ALERT → ALERT` и `PAUSED`: порог, льготный период, отмена предтревоги, пауза (истечение, `RESUME`, снятие кнопкой, игнор PIR). Проверка: тесты всех сценариев «Таймер неактивности», «Предтревога и её отмена», «Пауза наблюдения».
-- [x] 3.4 Реализовать сохранение времени последней активности (не чаще раза в 10 минут, сразу при смене состояния) и восстановление после перезапуска с настенным временем и без него. Проверка: тесты сценариев «Сохранение состояния при перезапуске» и тест, что частота записи ограничена.
+- [x] 3.1 Debounce the buttons and measure hold duration. Accept a brief “I’m OK” press and an SOS hold of at least two seconds. Test short and long presses, bounce and a hold under two seconds.
+- [x] 3.2 Confirm motion with two triggers within two minutes, always count button presses and implement the `MOTION` command. Test the “Activity sources” and “Motion confirmation” scenarios.
+- [x] 3.3 Implement `MONITORING → PRE_ALERT → ALERT` and `PAUSED`, including the threshold, grace period, pre-alert cancellation, pause expiry, `RESUME`, button-based resumption and ignoring PIR while paused. Test every scenario in “Inactivity timer”, “Pre-alert and cancellation” and “Pausing monitoring”.
+- [x] 3.4 Persist the last activity time at most once every ten minutes and immediately on state transitions. Restore the countdown on restart with and without wall time. Test “State recovery after restart” and the limit on write frequency.
 
-## 4. Этап 1 · Тревоги и очередь сообщений
+## 4. Stage 1 · Alerts and outgoing queue
 
-- [x] 4.1 Реализовать очередь исходящих с приоритетами (тревоги > ответы > служебные), до 3 попыток с интервалом ≥ 1 мин, удержанием без сети и вытеснением служебных при переполнении. Проверка: тесты сценариев «Повторная отправка при сбое».
-- [x] 4.2 Реализовать шаблоны сообщений: тревога неактивности, SOS, отбой, «тревогу принял», статус, служебные. Все поля из спецификации, длина до 3 сегментов UCS2. Проверка: тесты содержимого и длины для худших значений полей.
-- [x] 4.3 Реализовать политику тревоги: рассылка всем контактам, немедленный SOS (в том числе поверх тревоги неактивности), повторы с растущими паузами (1 мин, 10 мин, 1 ч, 3 ч, 6 ч, далее каждые 12 ч), подтверждение `OK`/`ОК` с уведомлением остальных по имени, ответ на `OK` без тревоги, отбой по активности (кроме SOS), индикация и опциональный звук активной тревоги, сохранение и возобновление активной тревоги после перезапуска. Проверка: тесты всех сценариев спецификации `alert-delivery`, кроме дозвона.
-- [x] 4.4 Реализовать очерёдность дозвона после каждой рассылки: по порядку контактов, 30 с на ответ, остановка на первом ответе, по умолчанию выключен, без дозвона на `TEST`. Проверка: тесты сценариев «Дозвон при тревоге» с фейковым шлюзом.
+- [x] 4.1 Implement an outgoing queue with alerts ahead of replies and replies ahead of service messages. Allow up to three attempts at least one minute apart, retain messages while offline and evict service messages first on overflow. Test “Retrying failed transmissions”.
+- [x] 4.2 Implement message templates for inactivity alerts, SOS, all-clear, acknowledgment, status and service notifications. Include all required fields within three UCS2 segments. Verify content and length with worst-case field values.
+- [x] 4.3 Implement alerts to all contacts, immediate SOS even during an inactivity alert, repeats after 1 min, 10 min, 1 h, 3 h, 6 h and every 12 h thereafter, acknowledgment by Latin or Cyrillic `OK` with the contact name sent to others, a reply to `OK` without an alert, an all-clear on activity except for SOS, indicators and optional sound for active alerts and persistence and resumption after a restart. Test all `alert-delivery` scenarios except calling.
+- [x] 4.4 After each alert round, call in contact order, allow 30 seconds per answer and stop at the first answer. Disable calls by default and skip them for `TEST`. Test “Calling contacts during an alert” with a fake gateway.
 
-## 5. Этап 1 · Здоровье устройства (логика) и сквозной прогон
+## 5. Stage 1 · Device health logic and end-to-end testing
 
-- [x] 5.1 Реализовать контроль питания: пропадание сети дольше 2 мин, восстановление, предупреждение при 20% (один раз), последнее сообщение при 5%. Проверка: тесты сценариев «Контроль питания», включая кратковременный провал.
-- [x] 5.2 Реализовать уведомление о включении с причиной перезапуска и heartbeat (раз в 7 суток в 12:00, `HEARTBEAT OFF`). Проверка: тесты сценариев «Уведомление о включении» и «Периодический heartbeat».
-- [x] 5.3 Реализовать выбор шаблона индикации по состоянию: норма, нет сети, не настроен, предтревога, тревога, низкий заряд. Проверка: табличный тест соответствия состояний и шаблонов.
-- [x] 5.4 Написать сквозной тест на фейках: «24 ч тишины → предтревога → тревога → нет сети 20 мин → доставка → повтор → `OK` → нажатие кнопки». Проверка: тест проходит, журнал фейкового шлюза совпадает с ожидаемым.
+- [x] 5.1 Detect mains outages longer than two minutes and power restoration, issue one warning at 20% charge and send a final message at 5%. Test “Power monitoring”, including a brief interruption.
+- [x] 5.2 Report restart reasons and implement a heartbeat every seven days at noon with `HEARTBEAT OFF` support. Test “Startup notification” and “Periodic heartbeat”.
+- [x] 5.3 Select indicator patterns for normal operation, no service, unconfigured, pre-alert, alert and low battery. Test the state-to-pattern mapping with a table.
+- [x] 5.4 Write an end-to-end test with fakes covering 24 hours of inactivity → pre-alert → alert → 20 minutes offline → delivery → repeat → `OK` → button press. Check that the test passes and the fake gateway log matches expectations.
 
-## 6. Этап 2 · Железо и макет
+## 6. Stage 2 · Hardware and breadboard
 
-- [ ] 6.1 Check component requirements against D1, D8 and D9.
-- [ ] 6.2 Verify SMS and calls in both directions at the installation site.
-- [ ] 6.3 Составить `hardware/wiring.md`: таблица выводов (кнопки, зуммер, LED, PIR, делитель наличия 5 В, штатный вход напряжения аккумулятора) без конфликтов с выводами модема, PSRAM и strapping-пинами платы. Проверка: сверка с распиновкой платы от производителя.
-- [ ] 6.4 Собрать макет на беспаечной плате и проверить каждую периферию отдельным диагностическим скетчем. Проверка: кнопки читаются, зуммер и LED работают, PIR срабатывает, АЦП показывает правдоподобные напряжения.
+- [ ] 6.1 Document the ESP32 and A7670E board (LilyGO T-A7670E-S3-Standard or equivalent), 18650 cell, illuminated green button, guarded red button, active buzzer, transistor, AM312 PIR, divider resistors and USB power supply in `hardware/bom.md`. Check each part against D1, D8 and D9 in `design.md`.
+- [ ] 6.2 Test the SIM in a regular phone at the installation site. Verify incoming and outgoing texts and calls.
+- [ ] 6.3 Document pin assignments in `hardware/wiring.md` for the buttons, buzzer, LED, PIR, 5 V detection divider and onboard battery voltage input. Check the manufacturer’s pinout for conflicts with modem, PSRAM and strapping pins.
+- [ ] 6.4 Assemble the solderless breadboard and run a separate diagnostic sketch for each peripheral. Verify button readings, buzzer and LED operation, PIR triggers and plausible ADC voltages.
 
-## 7. Этап 2 · Драйверы (HAL) и интеграция
+## 7. Stage 2 · Drivers (HAL) and integration
 
-### Промежуточная проверка без SIM (добавлена 15.11.2026)
+### Interim test without a SIM (added 15 November 2026)
 
-- [x] Подготовить USB-макет поверх ядра: эмуляция сообщений, кнопок и индикации, NVS, команды перемотки времени; проверить native-тестами.
-- [x] Собрать профиль ESP32-S3, сохранить заводскую flash, загрузить макет и проверить сценарии по USB на плате. Результаты: `hardware/usb-bench-check.md`.
-- [x] Описать запуск и ограничения в `docs/usb-bench.md`. Реальные SMS, дозвон, Wi-Fi и внешняя периферия остаются следующими этапами.
+- [x] Build a USB bench around the core with simulated messages, buttons and indicators, NVS and time skip commands. Run native tests.
+- [x] Build the ESP32-S3 profile, back up factory flash, install the bench and verify scenarios on the board over USB. See `hardware/usb-bench-check.md`.
+- [x] Document startup and limitations in `docs/usb-bench.md`. Live SMS, phone calls, Wi-Fi and external peripherals remain for later stages.
 
-### Полноценный аппаратный HAL
+### Full hardware abstraction layer
 
-- [ ] 7.1 Реализовать HAL модема: включение, регистрация в сети, время NITZ, отправка SMS в UCS2 с длинными сообщениями, приём SMS по уведомлениям с удалением прочитанных, уровень сигнала. Проверка: отправка и приём реальной SMS через отладочную команду консоли, кириллица отображается корректно.
-- [ ] 7.2 Реализовать HAL звонка: набор, определение ответа или таймаута, сброс. Проверка: прибор звонит на личный телефон, звонок корректно определяется как отвеченный и неотвеченный.
-- [ ] 7.3 Реализовать HAL входов (кнопки на прерываниях, PIR), индикации (шаблоны LED, зуммер) и питания (наличие 5 В, калибровка кривой заряда аккумулятора). Проверка: отладочная команда консоли `DIAG` показывает события и значения, заряд совпадает с мультиметром в пределах ±5%.
-- [ ] 7.4 Реализовать HAL хранения на NVS. Проверка: изменённые через консоль настройки сохраняются после полного обесточивания, включая снятый аккумулятор.
-- [ ] 7.5 Собрать `main.cpp`: ядро, HAL, USB-консоль, сторожевой таймер 30 с, раз в минуту проверка модема по `AT` с перезапуском модема или прибора. Проверка: после включения приходит SMS о включении с причиной; при искусственном зависании (отладочная команда) прибор перезапускается не позже чем через 60 с и сообщает «watchdog».
-- [ ] 7.6 Включить энергосбережение (80 МГц, light sleep с пробуждением по кнопкам и PIR, DRX модема) и замерить ток от аккумулятора. Проверка: замеры и расчёт автономности записаны в `hardware/power.md`, расчёт даёт ≥ 48 ч; кнопки по-прежнему срабатывают с первого нажатия.
-- [ ] 7.7 Составить `docs/test-checklist.md` по всем сценариям спецификаций и пройти его на макете с реальной SIM (для ожидания использовать `TIMEOUT 1`, `GRACE 1`). Проверка: все пункты отмечены как пройденные, расхождения заведены в задачи.
+- [ ] 7.1 Implement modem startup, registration, NITZ time, UCS2 SMS including long messages, notification-driven reception with deletion after reading and signal strength. Send and receive a live SMS with a console debug command and verify Cyrillic rendering.
+- [ ] 7.2 Implement dialing, answer and timeout detection and hang-up. Call a test phone and verify classification of answered and unanswered calls.
+- [ ] 7.3 Implement input handling (button interrupts and PIR), indication (LED patterns and buzzer) and power monitoring (5 V presence and battery curve calibration). Check events and readings with `DIAG` and verify battery readings against a multimeter within ±5%.
+- [ ] 7.4 Implement NVS storage. Verify that settings changed through the console survive complete power removal, including battery removal.
+- [ ] 7.5 Integrate the core, HAL, USB console, a 30-second watchdog and a once-per-minute `AT` check with modem or device restart in `main.cpp`. Verify a startup SMS with the restart reason. Use a debug command to stall the loop and confirm a restart within 60 seconds and a watchdog notification.
+- [ ] 7.6 Enable power saving with an 80 MHz clock, light sleep, button and PIR wake-up and modem DRX. Measure battery current and record readings and estimated runtime in `hardware/power.md`. Verify an estimate of at least 48 hours and response to the first button press.
+- [ ] 7.7 Write `docs/test-checklist.md` covering all specification scenarios and run it on the prototype with a live SIM. Use `TIMEOUT 1` and `GRACE 1` to shorten waits. Confirm all checks pass and track discrepancies as tasks.
 
-## 8. Этап 3 · Корпус и сборка
+## 8. Stage 3 · Enclosure and assembly
 
-- [ ] 8.1 Перенести схему с макетки на паяную плату или надёжные разъёмы. Проверка: `DIAG` и повторный прогон ключевых пунктов `docs/test-checklist.md` проходят.
-- [ ] 8.2 Сделать корпус (3D-печать или распаечная коробка): кнопки сверху, SOS защищена от случайного нажатия, LED виден, отверстие для зуммера, окно PIR, вентиляция отсека аккумулятора, вход USB. Проверка: кнопки удобно нажимать, предтревога слышна из соседней комнаты при закрытой двери.
+- [ ] 8.1 Transfer the breadboard circuit to a soldered board or secure connectors. Run `DIAG` and repeat the key checks in `docs/test-checklist.md`.
+- [ ] 8.2 Build a 3D-printed enclosure or use a junction box. Put the buttons on top, protect SOS from accidental presses, keep the LED visible and provide openings for the buzzer, PIR, battery ventilation and USB. Verify easy button access and an audible pre-alert in the next room with the door closed.
 
-## 9. Этап 3 · Испытания и инструкция
+## 9. Stage 3 · Trials and instructions
 
-- [ ] 9.1 Непрерывная работа дома 7 суток с реальными порогами и контактами, с ведением журнала событий. Проверка: пришёл heartbeat, нет необъяснимых перезапусков, ложные тревоги разобраны и учтены.
-- [ ] 9.2 Отключить сетевое питание на 48 ч. Проверка: приходят уведомления о пропадании и восстановлении питания, прибор всё время отвечает на `STATUS`.
-- [ ] 9.3 Имитировать отсутствие сети (прибор в металлическом ящике) во время тревоги. Проверка: предтревога звучит, тревога уходит после возвращения сети.
-- [ ] 9.4 Написать `docs/user-guide.md`: страница для владельца крупным шрифтом (что делают кнопки, что значит писк и мигание) и памятка для контактов (что делать при тревоге, основные команды). Проверка: человек, не знакомый с проектом, по инструкции правильно отменяет предтревогу и подтверждает тревогу.
-- [ ] 9.5 Записать итоги испытаний: уточнённые значения по умолчанию и кандидаты на следующие change (тихие часы, RTC, PIN для команд, кириллические алиасы команд). Проверка: раздел «Итоги испытаний» добавлен в `design.md` этого change до архивации.
+- [ ] 9.1 Log events during seven days of continuous home operation with real thresholds and contacts. Verify heartbeat receipt, investigate unexplained restarts and analyze and address false alerts.
+- [ ] 9.2 Disconnect mains power for 48 hours. Check for power loss and restoration messages and verify continued responses to `STATUS`.
+- [ ] 9.3 Simulate loss of cellular service during an alert using a metal box. Verify that the pre-alert sounds and the alert goes out when service returns.
+- [ ] 9.4 Write `docs/user-guide.md` with a large-print page explaining buttons, beeps and flashes to the resident and a reference for contacts covering alert response and basic commands. Verify that someone unfamiliar with the project can cancel a pre-alert and acknowledge an alert using the guide.
+- [ ] 9.5 Record trial results, revised defaults and possible follow-up changes (quiet hours, RTC, command PIN and Cyrillic command aliases). Add a “Trial results” section to `design.md` before archiving this change.

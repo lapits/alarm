@@ -13,7 +13,7 @@ void tearDown() { delete bench; }
 static void advance(Millis ms) {
     for (Millis i = 0; i < ms; i += 10) bench->tick(10);
 }
-static void configure() { bench->command("con ADD +70000000001 ADMIN Тест"); }
+static void configure() { bench->command("con ADD +70000000001 ADMIN Test"); }
 static void feed(const std::string& s) { for (char c : s) bench->accept(c); }
 static void warp(const std::string& duration) {
     bench->command("wait " + duration);
@@ -27,7 +27,7 @@ void test_sos_and_sms_ack_use_real_core() {
     bench->command("sos");
     advance(3600);
     TEST_ASSERT_TRUE(bench->device().state() == DeviceState::AlertSos);
-    TEST_ASSERT_TRUE(output.contains("[ЭМУЛЯЦИЯ SMS -> +70000000001]"));
+    TEST_ASSERT_TRUE(output.contains("[SIMULATED SMS -> +70000000001]"));
     bench->command("sms +70000000002 OK");
     TEST_ASSERT_TRUE(bench->device().state() == DeviceState::AlertSos);
     bench->command("sms +70000000001 OK");
@@ -43,24 +43,24 @@ void test_inactivity_prealert_cancel_and_alarm() {
     warp("24h");
     warp("15m");
     TEST_ASSERT_TRUE(bench->device().state() == DeviceState::AlertInactivity);
-    TEST_ASSERT_TRUE(output.contains("[ЭМУЛЯЦИЯ SMS ->"));
+    TEST_ASSERT_TRUE(output.contains("[SIMULATED SMS ->"));
 }
 void test_offline_holds_messages_until_reconnect() {
     configure();
     bench->command("net off");
     bench->command("con TEST");
     advance(5000);
-    TEST_ASSERT_FALSE(output.contains("[ЭМУЛЯЦИЯ SMS ->"));
+    TEST_ASSERT_FALSE(output.contains("[SIMULATED SMS ->"));
     bench->command("net on");
     advance(200);
-    TEST_ASSERT_TRUE(output.contains("[ЭМУЛЯЦИЯ SMS ->"));
+    TEST_ASSERT_TRUE(output.contains("[SIMULATED SMS ->"));
 }
 void test_line_overflow_rejects_whole_command_and_recovers() {
     feed(std::string(513, ' ') + "con ADD +70000000001 ADMIN\r\n");
     TEST_ASSERT_FALSE(bench->device().settings().configured());
-    feed("con ADD +70000000001 ADMIN Тест\r\n");
+    feed("con ADD +70000000001 ADMIN Test\r\n");
     TEST_ASSERT_EQUAL(1, bench->device().settings().contacts.size());
-    TEST_ASSERT_TRUE(output.contains("полностью отброшена"));
+    TEST_ASSERT_TRUE(output.contains("entire command was discarded"));
 }
 void test_settings_and_active_sos_survive_restart_without_wall_time() {
     configure();
@@ -248,7 +248,7 @@ void test_old_saved_alert_loads_and_truncated_timer_is_rejected() {
     s.alertType = AlertType::Sos;
     auto old = serializeState(s);
     old[0] = 1;
-    old.pop_back(); // v1 не содержит признака наличия таймера
+    old.pop_back(); // v1 has no timer presence flag
     TEST_ASSERT_TRUE(deserializeState(old, restored));
     TEST_ASSERT_TRUE(restored.alertActive && restored.alertType == AlertType::Sos && !restored.timer);
     s.timer = TimerCheckpoint{};

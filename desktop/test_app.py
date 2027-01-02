@@ -1,4 +1,4 @@
-"""Проверки собственного UI без показа окон и управления рабочим столом."""
+"""Run UI tests with hidden windows and no desktop interaction."""
 import queue
 import tkinter as tk
 import unittest
@@ -38,7 +38,7 @@ class WindowTests(unittest.TestCase):
     def test_two_windows_stay_hidden(self):
         self.assertEqual(self.root.state(), "withdrawn")
         self.assertEqual(self.app.phone.state(), "withdrawn")
-        self.assertEqual(self.app.phone.title(), "Телефон — Alarm")
+        self.assertEqual(self.app.phone.title(), "Phone — Alarm")
 
     def test_ok_button_and_presence_send_to_board(self):
         self.app.ok_button.invoke()
@@ -57,8 +57,8 @@ class WindowTests(unittest.TestCase):
         app.setup_needed = True
         panel = dict(address=32, online=False, port=None, pir_ready=False, ok_count=0, sos_count=0, pir_count=0)
         app.update_snapshot(dict(state=5, pcf8574=panel))
-        self.assertEqual(app.link.sent, ["con ADD +70000000001 ADMIN Тест"])
-        self.assertIn("нет связи", app.panel_status.cget("text"))
+        self.assertEqual(app.link.sent, ["con ADD +70000000001 ADMIN Test"])
+        self.assertIn("offline", app.panel_status.cget("text"))
         self.assertIn("SOS", app.state_label.cget("text"))
         self.assertEqual(app.virtual.winfo_manager(), "")
         self.assertEqual(app.physical.winfo_manager(), "pack")
@@ -67,8 +67,8 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(len(app.link.sent), 1)
         panel.update(online=True, port=0xf2, ok_count=3, pir_ready=True)
         app.update_snapshot(dict(state=1, pcf8574=panel))
-        self.assertIn("OK нажата", app.pins.cget("text"))
-        self.assertIn("зелёный", app.pins.cget("text"))
+        self.assertIn("OK pressed", app.pins.cget("text"))
+        self.assertIn("green", app.pins.cget("text"))
         self.assertIn("OK  3", app.counts.cget("text"))
         app.motion_switch.invoke()
         self.assertEqual(app.link.sent[-1], "con MOTION ON")
@@ -104,14 +104,14 @@ class WindowTests(unittest.TestCase):
 
     def test_synthetic_sms_is_rendered_but_not_forwarded(self):
         self.app.paid.set(True)
-        self.app.link.events.put({"event": "sms", "to": "+70000000001", "text": "Тревога", "accelerated": True})
+        self.app.link.events.put({"event": "sms", "to": "+70000000001", "text": "Alert", "accelerated": True})
         with patch.object(self.app, "cloud_send") as send:
             self.app.poll()
             send.assert_not_called()
         self.assertEqual(len(self.app.log_rows), 2)
 
     def test_sms_is_not_forwarded_by_default(self):
-        self.app.link.events.put({"event": "sms", "to": "+70000000001", "text": "Тревога", "accelerated": False})
+        self.app.link.events.put({"event": "sms", "to": "+70000000001", "text": "Alert", "accelerated": False})
         with patch.object(self.app, "cloud_send") as send:
             self.app.poll()
             send.assert_not_called()
@@ -124,7 +124,7 @@ class WindowTests(unittest.TestCase):
         identifier = app.forward_id
         self.assertFalse(app.paid.get())
         self.assertEqual(app.link.sent[-1], "forward " + identifier)
-        sms = {"event": "sms", "to": "+70000000001", "text": "Тест"}
+        sms = {"event": "sms", "to": "+70000000001", "text": "Test"}
         with patch.object(app, "cloud_send") as send:
             app.link.events.put(dict(clean, forward_id=identifier))
             for fields in ({}, {"forward_id": identifier}, {"forward_id": "old", "accelerated": False},
@@ -134,7 +134,7 @@ class WindowTests(unittest.TestCase):
             send.assert_not_called()
             app.link.events.put(dict(sms, forward_id=identifier, accelerated=False))
             app.poll()
-            send.assert_called_once_with("Тест")
+            send.assert_called_once_with("Test")
             app.warp("24h")
             app.link.events.put(dict(sms, forward_id=identifier, accelerated=False))
             app.poll()
@@ -152,7 +152,7 @@ class WindowTests(unittest.TestCase):
         app.update_snapshot(clean)
         app.arm_forwarding()
         identifier = app.forward_id
-        app.link.events.put({"event": "error", "text": "Пересылка заблокирована"})
+        app.link.events.put({"event": "error", "text": "Forwarding blocked"})
         app.link.events.put(dict(clean, forward_id=identifier))
         app.poll()
         self.assertFalse(app.paid.get())
@@ -166,14 +166,14 @@ class WindowTests(unittest.TestCase):
         self.app.poll()
         self.assertEqual(self.app.snapshot, {})
         self.assertFalse(self.app.paid.get())
-        self.assertEqual(self.app.state_label.cget("text"), "Нет связи с платой")
+        self.assertEqual(self.app.state_label.cget("text"), "Board disconnected")
 
     def test_write_failure_is_visible_until_recovery_without_hiding_sos(self):
         self.app.update_snapshot({"state": 5, "state_write_failed": True})
         self.assertIn("SOS", self.app.state_label.cget("text"))
-        self.assertIn("Не отключайте питание", self.app.activity.cget("text"))
+        self.assertIn("Keep power connected", self.app.activity.cget("text"))
         self.app.update_snapshot({"state": 5, "state_write_failed": False})
-        self.assertIn("Без активности", self.app.activity.cget("text"))
+        self.assertIn("Time since last activity", self.app.activity.cget("text"))
 
 
 if __name__ == "__main__":

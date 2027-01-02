@@ -1,4 +1,4 @@
-"""Проверка таймера с реальным сбросом ESP32-S3 на USB-стенде без SIM и HTTP."""
+"""Check timer recovery after a USB reset on the ESP32-S3 without a SIM or HTTP."""
 import argparse
 import time
 
@@ -12,12 +12,12 @@ def snapshot(port, command="snapshot"):
     while time.monotonic() < end:
         for event in decoder.feed(port.read(2048)):
             if event["event"] == "error":
-                raise RuntimeError("Ошибка USB")
+                raise RuntimeError("USB error")
             if event["event"] == "snapshot":
                 assert event["mode"] == "usb-bench" and event["protocol"] == 1
                 assert not event["state_write_failed"] and event["forward_id"] == ""
                 return event
-    raise RuntimeError("Нет ответа USB")
+    raise RuntimeError("No USB response")
 
 
 def sync(port):
@@ -26,7 +26,7 @@ def sync(port):
 
 def check(name):
     if not any((p.device, p.vid, p.pid) == (name, 0x303A, 0x1001) for p in list_ports.comports()):
-        raise RuntimeError("Не найден USB Serial/JTAG ESP32-S3")
+        raise RuntimeError("ESP32-S3 USB Serial/JTAG interface not found")
     port = serial.Serial(None, 115200, timeout=0.1, write_timeout=1)
     port.port = name
     port.dtr = port.rts = False
@@ -35,7 +35,7 @@ def check(name):
         port.reset_input_buffer()
         initial = snapshot(port)
         if "pcf8574" in initial:
-            raise RuntimeError("Для проверки перезапуска с перемоткой нужна прошивка s3-bench.")
+            raise RuntimeError("Testing restarts with time jumps requires the s3-bench firmware.")
         assert initial["state"] == 1 and not initial["presence"] and initial["timeout_hours"] == 24
         assert not initial["busy"]
         sync(port)
@@ -52,7 +52,7 @@ def check(name):
         start = time.monotonic()
         print("Before reset, remaining_ms", before["remaining_ms"], flush=True)
         port.rts = True
-        port.dtr = False  # usbser.sys применяет RTS после повторного назначения DTR
+        port.dtr = False  # usbser.sys applies RTS after DTR is set again
         time.sleep(0.2)
         port.rts = False
         port.dtr = False

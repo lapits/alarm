@@ -66,7 +66,7 @@ class BackendTests(unittest.TestCase):
         self.assertFalse(link.ready)
         events = [link.events.get_nowait() for _ in range(link.events.qsize())]
         self.assertEqual([e["event"] for e in events], ["connected", "snapshot", "error", "disconnected"])
-        self.assertIn("перезапустилась", events[2]["text"])
+        self.assertIn("restarted", events[2]["text"])
 
     def test_silent_port_retries_handshake_and_closes(self):
         link = BoardLink()
@@ -81,13 +81,24 @@ class BackendTests(unittest.TestCase):
         port.close.assert_called_once()
 
     def test_utf8_fragmentation_and_multiline_sms(self):
-        event = {"event": "sms", "to": "+70000000001", "text": 'Тревога\nИмя: "Тест"', "accelerated": False}
-        data = ("шум\n@ALARM " + json.dumps(event, ensure_ascii=False) + "\r\n").encode()
+        event = {"event": "sms", "to": "+70000000001", "text": 'Alert\nName: "Zoë" ⚠', "accelerated": False}
+        data = ("noise\n@ALARM " + json.dumps(event, ensure_ascii=False) + "\r\n").encode()
         decoder = Decoder()
         result = []
         for byte in data:
             result += decoder.feed(bytes([byte]))
         self.assertEqual(result, [event])
+
+    def test_console_errors_on_new_and_legacy_boards(self):
+        # Protocol 1 tags from the original firmware in UTF-8.
+        legacy_error = bytes.fromhex("5b d09e d0a8 d098 d091 d09a d090")
+        legacy_busy = bytes.fromhex("5b d097 d090 d09d d0af d0a2 5d")
+        for tag in (b"[ERROR]", b"[BUSY]", b"[I2C ERROR]", b"[NVS ERROR]", legacy_error + b"]",
+                    legacy_error + b" NVS]", legacy_error + b" I2C]", legacy_busy):
+            with self.subTest(tag=tag):
+                line = tag + b" warning"
+                events = Decoder().feed(b"[STATE] Monitoring\n" + line + b"\r\n")
+                self.assertEqual(events, [{"event": "error", "text": line.decode("utf-8")}])
 
     def test_bad_json_does_not_break_next_message_and_buffer_is_bounded(self):
         decoder = Decoder()
@@ -103,7 +114,7 @@ class BackendTests(unittest.TestCase):
                 phone_number(phone)
         link = BoardLink()
         link.ready = True
-        for command in ("ok\nsos", "sms +70000000001 " + "я" * 260):
+        for command in ("ok\nsos", "sms +70000000001 " + "é" * 260):
             with self.assertRaises(ValueError):
                 link.send(command)
         self.assertTrue(link.commands.empty())
@@ -117,24 +128,24 @@ class BackendTests(unittest.TestCase):
             self.assertNotIn("secret", req.full_url)
             return io.BytesIO(json.dumps({"status": "OK", "sms": {"79991234567": {
                 "status": "OK", "status_code": 100, "sms_id": "test-id"}}}).encode())
-        result = SmsRu("secret", "+79991234567", open_request).send("Тест", test=True)
+        result = SmsRu("secret", "+79991234567", open_request).send("Test ✓", test=True)
         self.assertTrue(result["test"])
         self.assertEqual(seen[0]["test"], ["1"])
-        self.assertEqual(seen[0]["msg"], ["Тест"])
+        self.assertEqual(seen[0]["msg"], ["Test ✓"])
 
     def test_sms_ru_rejects_per_recipient_failure_even_with_top_level_ok(self):
         def open_request(*args, **kwargs):
             return io.BytesIO(b'{"status":"OK","sms":{"79991234567":{"status":"ERROR","status_code":201}}}')
         with self.assertRaisesRegex(ValueError, "201"):
-            SmsRu("secret", "+79991234567", open_request).send("Тест")
+            SmsRu("secret", "+79991234567", open_request).send("Test ✓")
 
     def test_timeout_is_not_retried_or_reported_as_delivery(self):
         calls = []
         def fail(*args, **kwargs):
             calls.append(1)
             raise TimeoutError("sensitive detail")
-        with self.assertRaisesRegex(ValueError, "Исход неизвестен") as error:
-            SmsRu("secret", "+79991234567", fail).send("Тест")
+        with self.assertRaisesRegex(ValueError, "Outcome unknown") as error:
+            SmsRu("secret", "+79991234567", fail).send("Test ✓")
         self.assertEqual(len(calls), 1)
         self.assertNotIn("secret", str(error.exception))
         self.assertNotIn("sensitive", str(error.exception))
@@ -142,8 +153,8 @@ class BackendTests(unittest.TestCase):
     def test_malformed_recipient_does_not_report_success(self):
         def malformed(*args, **kwargs):
             return io.BytesIO(b'{"status":"OK","sms":{"79991234567":[]}}')
-        with self.assertRaisesRegex(ValueError, "исход неизвестен"):
-            SmsRu("secret", "+79991234567", malformed).send("Тест")
+        with self.assertRaisesRegex(ValueError, "Outcome unknown"):
+            SmsRu("secret", "+79991234567", malformed).send("Test ✓")
 
     def test_spending_limit_reserves_attempts_and_uses_real_time(self):
         now = [0]

@@ -1,13 +1,13 @@
 #pragma once
 
-// Выбор шаблонов светодиода и зуммера по состоянию прибора.
+// Select LED and buzzer patterns for the current state.
 
 #include "alarm/ports.h"
 #include "alarm/types.h"
 
 namespace alarmcore {
 
-// Приоритет: тревога > предтревога > не настроен > нет сети > низкий заряд > норма.
+// Priority: alert > reminder > unconfigured > no network > low battery > normal.
 inline LedPattern ledFor(DeviceState state, bool network, bool lowBattery) {
     switch (state) {
         case DeviceState::AlertInactivity:
@@ -26,7 +26,7 @@ inline LedPattern ledFor(DeviceState state, bool network, bool lowBattery) {
     return LedPattern::Normal;
 }
 
-// Звук: прерывистый в предтревоге; после рассылки — только если включён и тревогу ещё не подтвердили.
+// Pulse during reminders. After sending an alert, sound only if enabled and unacknowledged.
 inline BuzzerPattern buzzerFor(DeviceState state, bool alertAcked, bool alertSound) {
     switch (state) {
         case DeviceState::PreAlert:

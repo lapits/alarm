@@ -1,26 +1,26 @@
 ## ADDED Requirements
 
-### Requirement: Два окна с настоящим ядром
-Приложение SHALL открывать окна прибора и телефона, используя одну USB-сессию с ESP32-S3. Состояние и исходящие сообщения SHALL поступать из прошивки; интерфейс MUST NOT дублировать правила тревоги.
+### Requirement: Two windows backed by the physical board
+The application SHALL open device and phone windows sharing one USB session with the ESP32-S3. The firmware SHALL supply state and outgoing messages. The UI MUST NOT duplicate alert rules.
 
-#### Scenario: SOS и подтверждение
-- **WHEN** пользователь удерживает экранную кнопку SOS не менее двух секунд
-- **THEN** плата поднимает тревогу и её SMS появляется в окне телефона
-- **WHEN** пользователь отправляет OK из окна телефона от зарегистрированного контакта
-- **THEN** ответ обрабатывается настоящим ядром платы
+#### Scenario: SOS and acknowledgment
+- **WHEN** the user holds the on-screen SOS button for at least two seconds
+- **THEN** the board raises an alert and its SMS appears in the phone window
+- **WHEN** the user sends `OK` from the phone window as a registered contact
+- **THEN** the core running on the board processes the reply
 
-### Requirement: Движение и отсутствие
-Сценарий присутствия SHALL генерировать отдельные импульсы датчика, а отсутствие SHALL прекращать их. Перемотка SHALL обслуживаться платой и выключать реальную платную отправку в приложении.
+### Requirement: Motion and absence
+Simulated presence SHALL generate individual sensor pulses and absence SHALL stop them. Time skipping SHALL run on the board and disable paid forwarding in the app.
 
-#### Scenario: Человек ушёл
-- **WHEN** пользователь переключает присутствие на отсутствие
-- **THEN** таймер продолжает отсчёт от последней подтверждённой активности, а тревога не возникает немедленно
+#### Scenario: Resident leaves
+- **WHEN** the user switches from present to absent
+- **THEN** the timer continues from the last confirmed activity without triggering an immediate alert
 
-### Requirement: Односторонний SMS.ru
-Приложение SHALL позволять явно включить HTTPS-отправку новых исходящих сообщений на один номер из настроек. API-ключ MUST NOT сохраняться на диск или в журнал. Ответ сервера о принятии MUST NOT отображаться как подтверждённая доставка.
+### Requirement: One-way SMS.ru forwarding
+The app SHALL allow users to explicitly enable HTTPS forwarding of new outgoing messages to a single configured number. It MUST NOT write the API key to disk or logs. It MUST NOT display server acceptance as confirmed delivery.
 
-#### Scenario: Ошибка сети и расходы при отладке
-- **WHEN** ответ сервера потерян
-- **THEN** приложение сообщает неопределённый исход и не повторяет запрос автоматически
-- **WHEN** начинается перемотка или закрывается USB-сессия
-- **THEN** платная отправка выключается до ручного включения
+#### Scenario: Network errors and debugging costs
+- **WHEN** the server response is lost
+- **THEN** the app reports an unknown outcome and does not retry automatically
+- **WHEN** the board begins skipping time or the USB session closes
+- **THEN** paid forwarding stays disabled until manually enabled

@@ -1,6 +1,6 @@
 #pragma once
 
-// Политика тревоги: рассылка, повторы с растущими паузами, подтверждение, отбой, дозвон.
+// Alert delivery, retry backoff, acknowledgment, all-clear messages and calls.
 
 #include <string>
 
@@ -15,7 +15,7 @@
 
 namespace alarmcore {
 
-// Что политике тревоги нужно знать о приборе в момент рассылки.
+// Device information needed when sending an alert.
 class AlertContext {
 public:
     virtual ~AlertContext() = default;
@@ -26,26 +26,26 @@ class Alerts {
 public:
     Alerts(const Settings& settings, Outbox& outbox, SmsGateway& gateway, const AlertContext& ctx);
 
-    // Пауза перед следующей рассылкой, когда уже отправлено rounds рассылок:
-    // 1 мин, 10 мин, 1 ч, 3 ч, 6 ч, далее каждые 12 ч.
+    // Delay before another round after the given number of rounds has been sent.
+    // 1 min, 10 min, 1 h, 3 h, 6 h, then every 12 h.
     static Millis intervalAfter(int rounds);
 
-    // Поднять тревогу. SOS перекрывает тревогу неактивности; повторный подъём того же типа ничего не делает.
+    // Raise an alert. SOS overrides inactivity. Repeating the same alert has no effect.
     void raise(AlertType type, Millis now);
 
-    // Засчитана активность: тревога неактивности снимается с рассылкой отбоя.
+    // Activity clears the inactivity alert and sends an all-clear message.
     void onActivity(const std::string& clearText);
 
-    // Ответ OK от контакта или из консоли. Возвращает текст ответа отправителю.
+    // Handle OK from a contact or the console. Return the reply to the sender.
     std::string acknowledge(const CommandSource& src);
 
     void tick(Millis now);
 
-    // Восстановление после перезапуска: неподтверждённая тревога будет разослана заново.
+    // Restore after a restart and resend any unacknowledged alert.
     void restore(const PersistedState& s, Millis now);
     void fillState(PersistedState& s) const;
 
-    // Состояние изменилось с прошлого вызова (нужно сохранить).
+    // State changed since the previous call and needs saving.
     bool consumeChanged() {
         bool c = changed_;
         changed_ = false;

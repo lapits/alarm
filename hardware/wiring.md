@@ -1,54 +1,50 @@
-# Alarm · Кнопки, движение, свет и звук без пайки
+# Alternative I²C circuits · archived
 
-> Архивный вариант MCP23008. Для прошивки `s3-pcf8574` используйте [схему PCF8574](pcf8574.md). У светодиодов другая полярность подключения.
+**Use the [PCF8574 guide](pcf8574.md) for the current firmware.** These earlier designs use different pin assignments and LED polarity. Neither has been validated with its own hardware driver. The `s3-bench` profile simulates controls and cannot test this wiring.
 
-This archived layout is specific to the MCP23008.
+## Shared setup
 
-Проект подключения для LILYGO T-A7670E-S3-Standard, 19.12.2026. Схема сверена с документацией производителя Rev. 1.0. На реальном экземпляре проверена USB-прошивка. Периферия ещё не установлена, её драйвер в `s3-bench` пока отсутствует. Для испытания нужны питание по ESP-USB и обновлённая прошивка. SIM, отдельное питание и аккумулятор не требуются.
+Disconnect USB and remove the battery before wiring. Put the LILYGO T-A7670E-S3-Standard Rev. 1.0 beside the breadboard on an insulating surface. With the battery holder facing up, + at the top and USB on the right, use the lower black socket marked SCL/SDA. Leave the TX/RX socket CN5 and the Solar, RTC, MIC and SPEK connectors free. See [sheet 2 of the schematic](https://github.com/Xinyuan-LilyGO/LilyGo-Modem-Series/blob/main/schematic/standard/T-A7670X-S3-Standard_Rev1.0.pdf). R6 and R7 provide 10 kΩ pull-ups to 3.3 V.
 
-## Как найти разъём на нашей плате
+Use a 1.0 mm four-pin JST-SH cable with individual 2.54 mm pins. Check pin numbers against the [Qwiic pinout](https://learn.adafruit.com/introducing-adafruit-stemma-qt/technical-specs) and the [board reference](https://github.com/Xinyuan-LilyGO/LilyGo-Modem-Series/blob/main/docs/en/esp32s3/a7670x-s3-standard/README.MD). Wire colors vary. Leave the two-pin cables and bare header holes unused.
 
-На фотографии обратной стороны от 19.12.2026 видны маркировка REV1.0 и оба заводских четырёхконтактных гнезда. Отключите питание. Положите плату держателем аккумулятора вверх, знаком «+» к верхнему краю, портами USB вправо. Справа от держателя найдите два чёрных гнезда. **Используйте нижнее, ближайшее к USB, с обозначениями SCL и SDA.** Это Qwiic I²C, CN4 на [схеме LILYGO, лист 2](https://github.com/Xinyuan-LilyGO/LilyGo-Modem-Series/blob/main/schematic/standard/T-A7670X-S3-Standard_Rev1.0.pdf). Верхнее гнездо CN5 с обозначениями TX и RX оставьте свободным. На [изображении производителя](https://raw.githubusercontent.com/Xinyuan-LilyGO/LilyGo-Modem-Series/main/images/product/png/H799-01-T-A7670X-S3-Standard-bottom.png) плата повёрнута на 180° относительно фотографии пользователя.
+Each [breadboard row](https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard/anatomy-of-a-breadboard) has two independent strips, A–E and F–J. Use continuous rail sections. Check for shorts with power removed. Connect only CN4 to unloaded rails, then apply power via ESP-USB. Check for +3.3 V with the red probe on + and black on −. Disconnect USB. Stop if voltage or polarity is wrong. Never apply 5 V to these circuits.
 
-Двухконтактные провода из коробки сюда не подходят. Боковые отверстия под гребёнки оставьте свободными. Для этой сборки паять гребёнки не требуется.
+## MCP23008 · 830-point MB-102
 
-## Assembly
+Use an MCP23008-E/P I²C chip in an 18-pin, 7.62 mm wide PDIP. The SPI version and surface-mount packages do not fit this design. Bridge matching rail segments on both sides of rows 1–30. Connect CN4 pin 1 to −, pin 2 to +, pin 3 (SDA, GPIO3) to A11 and pin 4 (SCL, GPIO2) to A10.
 
-Все перестановки делайте при снятом питании. LILYGO лежит рядом с макеткой на изолирующей поверхности. Питание всей схемы приходит только от CN4. На шинах макетки **3,3 В**. Не подавайте 5 В на датчик, расширитель, сигнальные линии или контакты CN4. Не подключайте к гнёздам Solar, RTC, MIC и SPEK.
+Seat the chip across the center gap with its notch toward row 1 and pin 1 at E10. Pins 1–9 run from E10 to E18. Pins 10–18 run from F18 to F10. See [Microchip’s PDIP pin table](https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MCP23008-and-MCP23008-Data-Sheet-DS20001919.pdf#page=4).
 
-Найдите на MB-102 ряды 1–30. В одном ряду соединены A–E и отдельно F–J. Между E и F проходит разрыв. Обозначим знаком `+` красную шину, знаком `−` синюю шину GND. Используйте один непрерывный участок каждой шины. Соедините верхние участки слева и справа двумя перемычками одинаковой полярности. У некоторых макеток шины разделены посередине. [Как устроена макетная плата](https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard/anatomy-of-a-breadboard).
-
-**Сначала проверьте кабель.** Подключите чёрный и красный провода к пустым шинам, остальные к A11 и A10 по таблице. Включите только ESP-USB, измерьте между шинами около +3,3 В красным щупом на плюсе и чёрным на минусе. Снова отключите питание. При неверной полярности или напряжении остановитесь и проверьте кабель.
-
-| Контакт CN4 | Сигнал | Стандартный кабель Qwiic | Куда на MB-102 |
-| ---: | --- | --- | --- |
-| 1 | GND | Чёрный | − |
-| 2 | 3V3 | Красный | + |
-| 3 | SDA, GPIO3 | Синий | A11 |
-| 4 | SCL, GPIO2 | Жёлтый | A10 |
-
-Номера взяты из схемы, не отсчитывайте контакты слева на глаз. Сверяйте распиновку кабеля, особенно у аналогов. [Обозначения Qwiic](https://learn.adafruit.com/introducing-adafruit-stemma-qt/technical-specs) и [выводы LILYGO](https://github.com/Xinyuan-LilyGO/LilyGo-Modem-Series/blob/main/docs/en/esp32s3/a7670x-s3-standard/README.MD). По схеме Rev. 1.0 на плате уже есть R6 и R7 по 10 кОм к 3,3 В для I²C.
-
-**Установите MCP23008** поперёк центрального разрыва. Полукруглая выемка смотрит к ряду 1, точка первого вывода у E10. Слева ножки 1–9 идут от E10 к E18, справа 10–18 от F18 к F10. [Таблица 1-1 Microchip, PDIP](https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MCP23008-and-MCP23008-Data-Sheet-DS20001919.pdf#page=4).
-
-| Узел | Соединения |
+| Function | Wiring |
 | --- | --- |
-| Питание | G10 → +, A18 → −. Поставьте керамический конденсатор между J9 и J10, G9 соедините с −. |
-| Адрес 0x20 | Отдельными перемычками A12, A13, A14 → −. |
-| Сброс | A9 → +. Резистор 10 кОм между C9 и C15. |
-| «Я в порядке» | Кнопка D22–D24. B22 → G18, B24 → −. Резистор 10 кОм между H18 и H26, G26 → +. |
-| SOS | Кнопка D27–D29. B27 → G17, B29 → −. Резистор 10 кОм между J17 и J25, G25 → +. |
-| [AM312](https://uelectronics.com/wp-content/uploads/2022/05/AM312.pdf) | VCC → +, GND → −, OUT → G16. Ориентируйтесь по надписям на конкретном модуле. |
-| Зелёный LED | Резистор 1 кОм между I15 и I23. Длинная ножка в F23, короткая в F24. G24 → −. |
-| Красный LED | Резистор 1 кОм между I14 и I5. Длинная ножка в J5, короткая в J4. G4 → −. |
-| [Grove Buzzer](https://wiki.seeedstudio.com/Grove-Buzzer/) | Жёлтый SIG → G13, красный VCC → +, чёрный GND → −. Белый NC оставьте свободным, изолируйте его кончик. Резистор 10 кОм между H13 и H7, G7 → −. |
+| Supply | G10 → +, A18 → −. Fit a 100 nF ceramic capacitor between J9 and J10. G9 → −. |
+| Address 0x20 | Connect A12, A13 and A14 separately to −. |
+| Reset | A9 → +. Fit 10 kΩ between C9 and C15. |
+| GP0 · Check-in | Button D22/D24. B22 → G18, B24 → −. 10 kΩ between H18 and H26. G26 → +. |
+| GP1 · SOS | Button D27/D29. B27 → G17, B29 → −. 10 kΩ between J17 and J25. G25 → +. |
+| GP2 · [AM312](https://uelectronics.com/wp-content/uploads/2022/05/AM312.pdf) | VCC → +, GND → −, OUT → G16. Check the module labels. |
+| GP3 · Green LED | 1 kΩ between I15 and I23. Long lead F23, short lead F24. G24 → −. |
+| GP4 · Red LED | 1 kΩ between I14 and I5. Long lead J5, short lead J4. G4 → −. |
+| GP5 · [Active-high Grove buzzer](https://wiki.seeedstudio.com/Grove-Buzzer/) | SIG → G13, VCC → +, GND → −. Insulate NC. Fit 10 kΩ between H13 and H7. G7 → −. |
 
-У больших кнопок провода с контактов NO и COM вставьте соответственно в D22 и D24 либо D27 и D29. Клеммы NC и подсветку не подключайте. Обычная четырёхногая тактовая кнопка требует другой раскладки.
+Use normally open, two-lead switches. For larger switches connect NO and COM at D22/D24 and D27/D29. Leave NC and illumination disconnected. Four-leg switches need a different layout.
 
-## Проверка после добавления драйвера
+A future driver should probe 0x20 at 100 kHz on GPIO3/GPIO2. Other devices may share the bus. Released inputs read high. A two-second SOS hold and two separate motion pulses within two minutes are separate tests. Set GP3–GP5 low before enabling outputs and test each high level individually. Leave pins 7, 8, 16 and 17 externally unconnected. Set GP6 and GP7 to defined levels.
 
-1. При отключённом питании проверьте, что шины + и − не замкнуты, кнопки замыкаются только при нажатии, светодиоды имеют отдельные резисторы.
-2. Начните с расширителя. Для I²C нужны SDA 3, SCL 2 и 100 кГц. Проверьте ответ по адресу 0x20. Другие адреса на общей шине не трогайте.
-3. Опросите GP0 и GP1, отпущенные кнопки дают 1, нажатые — 0. Для проверки SOS удерживайте кнопку две секунды. GP2 получает высокий уровень при движении. Дайте датчику стабилизироваться и проверьте два отдельных импульса в пределах двух минут.
-4. На GP3, GP4, GP5 сначала запишите нули в выходной регистр, затем включите выходы. По очереди проверьте зелёный, красный и короткий звук высоким уровнем. Оставьте ножки 7, 8, 16, 17 микросхемы без внешних соединений. На неиспользуемых линиях GP6 и GP7 задайте определённый уровень.
-5. Если расширитель пропал, прошивка должна показывать неисправность. Ошибку чтения нельзя принимать за нажатие или движение. Физические входы сначала проверяйте с отключённой платной пересылкой. Нынешние виртуальные кнопки и движение для проверки проводов не подходят.
+## MCP23017 · breakout module
+
+This alternative uses a 3.3 V breakout such as the [Waveshare module](https://www.waveshare.com/mcp23017-io-expansion-board.htm). Verify its labels before connecting power. Use one rail pair. Place the four cable pins at A3 (GND), A4 (3V3), A8 (SDA) and A9 (SCL). With two three-way terminal blocks use A3–A5 and A8–A10, leaving A5 and A10 unused. Connect E3 to −, E4 to +, E8 to SDA and E9 to SCL. Connect VCC and GND to their rails. Leave INTA and INTB insulated and unconnected.
+
+| Module pin | Wiring |
+| --- | --- |
+| PA0 · Check-in | PA0 → B22. Button D22/D24. B24 → −. 10 kΩ from A22 to +. |
+| PA1 · SOS | PA1 → B27. Button D27/D29. B29 → −. 10 kΩ from A27 to +. |
+| PA2 · [PIR-SB312](https://www.senbasensor.com/pir-sensor-module/sb312.html) | OUT → PA2. VCC → +. GND → −. |
+| PA3 · Green LED | PA3 → J15. 1 kΩ between I15 and I23. Long lead F23, short lead F24. G24 → −. |
+| PA4 · Red LED | PA4 → J14. 1 kΩ between I14 and I5. Long lead J5, short lead J4. G4 → −. |
+| PA5 · Active-low buzzer | PA5 → G13. Buzzer I/O → H13. 10 kΩ from J13 to +. VCC → +. GND → −. |
+
+Verify the address selected by A0–A2. Initialize PA3 and PA4 low and **PA5 high** before enabling outputs. A low PA5 sounds this buzzer. PA0 and PA1 read low when pressed. PA2 reads high for motion. Check each line separately.
+
+For either design, test the buttons for continuity only when pressed, check for a separate resistor on each LED and leave external forwarding disabled. A bus error must be reported as a fault. It must never count as a button press or motion.

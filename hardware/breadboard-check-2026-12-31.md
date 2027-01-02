@@ -1,39 +1,39 @@
-# Проверка макетки без внешнего питания
+# Breadboard measurements with external power disconnected
 
-**31 декабря 2026 года.** Нажатие каждой кнопки изменило сопротивление между шинами. Оба светодиода засветились от мультиметра. Макетка была отсоединена от LILYGO. Срабатывание прошивки от кнопок и доставка сообщений в этот опыт не входили.
+**December 31, 2026.** Each button changed the resistance between the power rails. Both LEDs lit when tested individually with a multimeter. The breadboard was disconnected from the LILYGO board. This test covered the circuits only. Firmware input handling and message delivery remain separate tests.
 
-Значения записаны со слов автора во время сборки. Фото с девятью перемычками относится к началу работы. По нему нельзя восстановить окончательное положение деталей.
+The builder reported the readings during assembly. A photograph of the nine jumpers shows the initial wiring, before the components were installed.
 
-## Что установлено
+## As built
 
-| Деталь | Отверстия на макетке |
+| Component | Breadboard positions |
 | --- | --- |
-| Кнопка «Я в порядке» | D10 и D12, резистор 10 кОм между B6 и B10 |
-| Кнопка SOS | D18 и D20, резистор 10 кОм между B14 и B18 |
-| Зелёный светодиод | G7 и G8, резистор 1 кОм между I8 и I13 |
-| Красный светодиод | G16 и G17, резистор 1 кОм между I17 и I22 |
-| Резистор для будущего зуммера | 10 кОм между H24 и H28 |
+| Check-in button | D10 and D12, 10 kΩ resistor between B6 and B10 |
+| SOS button | D18 and D20, 10 kΩ resistor between B14 and B18 |
+| Green LED | G7 and G8, 1 kΩ resistor between I8 and I13 |
+| Red LED | G16 and G17, 1 kΩ resistor between I17 and I22 |
+| Pull-up for the optional buzzer | 10 kΩ resistor between H24 and H28 |
 
-На [исходной карте](pcf8574-map.png) резисторы кнопок стоят в столбце C. На столе кнопки закрыли соседние отверстия. Оба резистора сместили в столбец B, сохранив номера рядов. Внутри каждого ряда A–E соединены.
+The [layout drawing](pcf8574-map.png) uses column C for the button resistors. The wide switch bodies covered some of those holes. Moving the resistors to column B on the same rows preserved the connections because holes A–E share a contact in each row.
 
-## Что показал UNI-T UT33D+
+## UNI-T UT33D+ readings
 
-Между одноимёнными шинами слева и справа есть контакт. Обе пары шин проверены по длине. Между плюсом и минусом при отпущенных кнопках звукового сигнала не было. Подтверждена связь плюса с C6, C14, F7, F16 и F24. Отдельную прозвонку E12 и E20 до минуса пропустили.
+The matching rails on opposite sides had continuity. All rails were checked end to end. With both buttons released, the continuity buzzer stayed silent between positive and negative. The positive rail had continuity to C6, C14, F7, F16 and F24. Separate continuity checks from E12 and E20 to ground were skipped.
 
-| Опыт | Показание |
+| Test | Reading |
 | --- | --- |
-| Обе кнопки отпущены, предел 20 кОм | `OL` |
-| Верхняя кнопка нажата, затем отпущена | 9,79 кОм, затем снова `OL` |
-| Резистор верхней кнопки до установки | 9,78 кОм |
-| Нижняя кнопка нажата | 9,33 кОм |
-| Повторный замер на ножках нижнего резистора в схеме | После колебаний показание установилось на 9,93 кОм |
-| Образец из полоски 1 кОм до установки | 0,99 кОм |
-| Проверка диодов по отдельности | Красный и зелёный светились от щупов |
+| Both buttons released, 20 kΩ range | `OL` |
+| Upper button pressed, then released | 9.79 kΩ, then `OL` |
+| Upper button resistor before installation | 9.78 kΩ |
+| Lower button pressed | 9.33 kΩ |
+| Lower resistor measured directly across its leads in circuit | Fluctuated, then settled at 9.93 kΩ |
+| Sample from the 1 kΩ strip before installation | 0.99 kΩ |
+| Individual diode tests | Both the red and green LEDs lit |
 
-Для верхней кнопки разница между отдельным резистором и всей замкнутой цепью составила 0,01 кОм. Разница в 0,60 кОм для нижней кнопки осталась без объяснения. Повторить замер между шинами с устойчивым контактом щупов. При отпущенных кнопках на этом пределе ожидается `OL`.
+The upper switch circuit differed from its resistor by 0.01 kΩ. The 0.60 kΩ difference between the two lower readings remains unexplained. Repeat the rail measurement with stable probe contact. Expect `OL` on this range with both buttons released.
 
-## Следующая проверка
+## Next check
 
-Макет оставили без питания. PIR отложен. Установка временных перемычек E10–F13 и E18–F22 не подтверждена. Перед подключением PCF8574 проверить их отсутствие. Измерять сопротивление и прозванивать цепи можно только при снятом питании.
+The setup was left unpowered with the PIR disconnected. Check that temporary jumpers E10–F13 and E18–F22 are absent before installing the PCF8574. Check E12 and E20 to ground with power disconnected. Never measure resistance or continuity on a powered circuit.
 
-Check the unloaded 3.3 V rails before [connecting the controls](pcf8574.md).
+First [verify the polarity and 3.3 V supply on unloaded rails](pcf8574.md#power-and-address). Then check how many events the app records for one physical press. The [standalone button and LED test](../output/pdf/alarm-before-pcf8574.pdf) bypasses the firmware.
