@@ -1,4 +1,4 @@
-// Справка HELP и справочник docs/sms-commands.md описывают один и тот же набор команд (задача 2.5).
+// HELP and docs/sms-commands.md must describe the same command set (task 2.5).
 
 #include <unity.h>
 
@@ -19,7 +19,7 @@ void tearDown() {}
 namespace {
 
 std::string readDoc() {
-    // Тесты запускаются из каталога firmware/.
+    // Tests run from the firmware/ directory.
     for (const char* path : {"../docs/sms-commands.md", "docs/sms-commands.md"}) {
         std::ifstream f(path);
         if (f) {
@@ -31,7 +31,7 @@ std::string readDoc() {
     return "";
 }
 
-// Ключевые слова из первой колонки таблиц: строки вида «| `KEYWORD ...` |».
+// Extract uppercase command keywords from the first column of each table.
 std::set<std::string> docKeywords(const std::string& doc) {
     std::set<std::string> out;
     std::istringstream in(doc);
@@ -61,7 +61,7 @@ bool helpMentions(const std::string& help, const std::string& kw) {
 
 void test_doc_lists_exactly_the_supported_commands() {
     std::string doc = readDoc();
-    TEST_ASSERT_FALSE_MESSAGE(doc.empty(), "docs/sms-commands.md не найден");
+    TEST_ASSERT_FALSE_MESSAGE(doc.empty(), "docs/sms-commands.md missing");
     auto documented = docKeywords(doc);
 
     std::set<std::string> supported;

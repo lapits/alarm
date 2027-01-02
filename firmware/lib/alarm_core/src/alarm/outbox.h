@@ -1,6 +1,6 @@
 #pragma once
 
-// Очередь исходящих SMS с приоритетами и повторными попытками.
+// Priority queue for outgoing SMS with retries.
 
 #include <cstdint>
 #include <string>
@@ -11,28 +11,28 @@
 namespace alarmcore {
 
 enum class MsgKind : uint8_t {
-    AlertRound,  // рассылка тревоги
-    AlertClear,  // отбой
-    AlertAck,    // «тревога принята» и уведомления об этом
-    Reply,       // ответ на команду
-    Test,        // тестовое сообщение
-    Service,     // включение, питание, heartbeat
+    AlertRound,  // alert broadcast
+    AlertClear,  // all clear
+    AlertAck,    // acknowledgment and notifications to other contacts
+    Reply,       // command reply
+    Test,        // test message
+    Service,     // startup, power and heartbeat
 };
 
 class Outbox {
 public:
     static constexpr size_t kCapacity = 24;
-    static constexpr int kMaxRetries = 3;  // после первой неудачи — ещё до 3 попыток
+    static constexpr int kMaxRetries = 3;  // up to 3 retries after the first failure
     static constexpr Millis kRetryInterval = kMinute;
 
     void push(const std::string& to, const std::string& text, MsgKind kind);
 
-    // Убрать ещё не отправленные сообщения этого вида (например, устаревший раунд тревоги).
+    // Remove unsent messages of this kind, such as an obsolete alert round.
     void drop(MsgKind kind);
     bool hasPending(MsgKind kind) const;
     size_t size() const { return items_.size(); }
 
-    // Отправить одно сообщение, если есть сеть и подошло время. Вызывается из tick().
+    // Send a message from tick() when service is available and the message is due.
     void process(Millis now, SmsGateway& gateway);
 
 private:

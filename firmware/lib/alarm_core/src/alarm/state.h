@@ -1,7 +1,7 @@
 #pragma once
 
-// Состояние прибора, которое переживает перезапуск: отсчёт, пауза, активная тревога, heartbeat.
-// Моменты времени хранятся как настенное время UTC: монотонные часы после перезапуска начинаются с нуля.
+// Persistent state includes the countdown, pause, active alert and heartbeat.
+// Store UTC wall times because the monotonic clock starts at zero after a restart.
 
 #include <cstdint>
 #include <optional>
@@ -14,9 +14,9 @@
 namespace alarmcore {
 
 struct PersistedState {
-    std::optional<int64_t> referenceUtc;  // от чего идёт отсчёт порога
-    std::optional<int64_t> activityUtc;   // последняя засчитанная активность
-    std::optional<int64_t> pauseEndUtc;   // конец паузы, если прибор на паузе
+    std::optional<int64_t> referenceUtc;  // start of the inactivity countdown
+    std::optional<int64_t> activityUtc;   // last confirmed activity
+    std::optional<int64_t> pauseEndUtc;   // pause end, if paused
 
     bool alertActive = false;
     AlertType alertType = AlertType::Inactivity;
@@ -24,7 +24,7 @@ struct PersistedState {
     uint16_t alertRound = 0;
     std::string alertAckedBy;
 
-    std::optional<int64_t> lastHeartbeatDay;  // местные сутки последнего heartbeat
+    std::optional<int64_t> lastHeartbeatDay;  // local day of the last heartbeat
 };
 
 constexpr uint8_t kStateVersion = 1;

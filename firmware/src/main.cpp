@@ -1,6 +1,6 @@
-// Точка входа прошивки для ESP32.
-// На этапе 1 здесь только заглушка: логика прибора живёт в lib/alarm_core
-// и проверяется тестами на ПК. Драйверы (HAL) и сборка Device появятся на этапе 2.
+// ESP32 firmware entry point.
+// Stage 1 uses a stub. The device core lives in lib/alarm_core
+// and runs in native tests. Stage 2 adds hardware drivers and Device assembly.
 
 #include <Arduino.h>
 
@@ -8,7 +8,7 @@
 
 void setup() {
     Serial.begin(115200);
-    Serial.println("Тревожная кнопка: каркас прошивки (этап 1). Драйверы будут на этапе 2.");
+    Serial.println("Alarm button firmware skeleton (stage 1). Drivers follow in stage 2.");
 }
 
 void loop() { delay(1000); }

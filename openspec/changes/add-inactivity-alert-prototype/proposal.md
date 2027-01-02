@@ -2,40 +2,40 @@
 
 ## Why
 
-Одинокие и пожилые люди, живущие отдельно, при внезапном ухудшении здоровья или смерти могут оставаться ненайденными днями. Смартфонные приложения для таких людей не подходят: их надо заряжать, открывать, обновлять. Нужен простой автономный домашний приборчик. Если человек долго не проявляет активности, прибор сам отправляет SMS родственникам или соседям, чтобы человека нашли как можно быстрее. Цель этого change — собрать работающий прототип для себя и проверить идею на практике. Коммерческое изделие пока не цель.
+People who live alone, especially older adults, may go undiscovered for days after a medical emergency or death. A smartphone needs charging, and users have to open and update apps. A simple standalone device at home could text relatives or neighbors after an extended period of inactivity so someone can check on the resident promptly. The immediate goal is to build a working prototype for personal use and test the idea in practice. Commercial development is outside the scope of this change.
 
 ## What Changes
 
-Проект создаётся с нуля. Работа делится на три этапа:
+The project starts from scratch and has three stages.
 
-- **Этап 1 — Софт (без железа).** Логика прибора в виде аппаратно-независимой библиотеки на C++: таймер неактивности, предтревога, тревога, повторы и отбой, список контактов, разбор SMS-команд, отчёты о состоянии. Логика покрыта unit-тестами и запускается на ПК через PlatformIO `native` с фейковыми драйверами модема, кнопок и часов.
-- **Stage 2.** Integrate the ESP32 and cellular modem with buttons, indicators, optional motion sensing, USB power and battery backup. Test the HAL with the core.
-- **Этап 3 — Сборка и испытания.** Корпус, непрерывная работа дома не меньше 7 дней, проверка сценариев с реальной SIM-картой, короткая инструкция для владельца и контактов.
+- **Stage 1 — Software without hardware.** Build a hardware-independent C++ library for the inactivity timer, local reminder, alerts, repeat notifications, all-clear messages, contacts, SMS command parsing and status reports. Run unit tests on a PC using PlatformIO `native` with fake modem, button and clock drivers.
+- **Stage 2 — Device.** Assemble an ESP32 board with an LTE Cat-1/2G modem, “I’m OK” and SOS buttons, a buzzer, an LED, an optional PIR motion sensor, mains power and an 18650 backup cell on a breadboard. Implement hardware abstraction layer (HAL) drivers and integrate them with the stage 1 core.
+- **Stage 3 — Assembly and testing.** Fit the enclosure, run continuously at home for at least seven days, test scenarios with a live SIM and write a short guide for the resident and their contacts.
 
-Что умеет прибор в итоге:
+The planned device will support the following behavior.
 
-- Отслеживает активность: нажатие кнопки «Я в порядке» (всегда) и, если включён, датчик движения.
-- Если активности нет дольше заданного порога (по умолчанию 24 ч), включает предтревогу со звуком и миганием. Человек может её отменить нажатием кнопки. Без отмены прибор рассылает SMS-тревогу всем контактам.
-- По кнопке SOS (длинное нажатие) сразу рассылает тревогу.
-- Повторяет тревогу, пока кто-то из контактов не подтвердит её ответной SMS. Если активность возобновилась, рассылает отбой.
-- Сообщает о своём здоровье: включение после сбоя, пропадание сетевого питания, низкий заряд аккумулятора, периодический «я работаю» (heartbeat).
-- Настраивается через SMS-команды с доверенных номеров (порог, контакты, пауза «уехал», статус, тест). Первичная настройка идёт через USB-консоль.
+- Track activity through the “I’m OK” button at all times and through the motion sensor when enabled.
+- Sound a local reminder and flash the LED after a configurable period of inactivity (24 hours by default). The resident can cancel this pre-alert by pressing the button. If the pre-alert expires, text all contacts.
+- Send an immediate alert when the resident holds down SOS.
+- Repeat alerts until a contact acknowledges by SMS. Send an all-clear when activity resumes after an inactivity alert.
+- Report device health through restart, mains failure, low battery and periodic heartbeat notifications.
+- Accept SMS commands from trusted numbers to set the threshold, manage contacts, pause monitoring while away, request status and run a test. Use the USB console for initial setup.
 
 ## Capabilities
 
 ### New Capabilities
-- `activity-monitoring`: источники активности (кнопка, PIR), таймер неактивности, предтревога и её отмена, режим паузы («уехал»), сохранение состояния при перезагрузке.
-- `alert-delivery`: рассылка тревоги по SMS (и опционально звонком) контактам, SOS, повторы, подтверждение тревоги контактом, отбой при возобновлении активности, содержимое сообщений.
-- `remote-configuration`: доверенные номера, SMS-команды (статус, порог, контакты, пауза, тест, справка), первичная настройка через USB-консоль, хранение настроек.
-- `device-health`: индикация состояния, уведомления о включении, потере сетевого питания и низком заряде, периодический heartbeat, поведение без сети.
+- `activity-monitoring` covers the button and PIR inputs, inactivity timer, pre-alert and cancellation, away mode and state recovery after a restart.
+- `alert-delivery` covers alerts by SMS and optional phone calls, SOS, repeats, acknowledgment by a contact, the all-clear when activity resumes and message content.
+- `remote-configuration` covers trusted numbers, SMS commands for status, threshold, contacts, pause, tests and help, initial USB setup and persistent settings.
+- `device-health` covers status indicators, startup, mains failure and low battery notifications, periodic heartbeats and operation without cellular service.
 
 ### Modified Capabilities
-<!-- Нет: проект создаётся с нуля, существующих спецификаций нет. -->
+<!-- This project has no previous specifications. -->
 
 ## Impact
 
-- **Новый код:** каталог `firmware/` (PlatformIO; окружения `esp32` для прибора и `native` для тестов), в нём `lib/core/` с логикой и `src/` с HAL и точкой входа.
-- **Новые документы:** `hardware/` (BOM, схема подключения, заметки по корпусу), `docs/` (инструкция пользователя).
-- **Зависимости:** PlatformIO, Arduino-фреймворк для ESP32, библиотека AT-команд для модема (TinyGSM или аналог), Unity для тестов.
-- **External services.** Cellular network and a SIM capable of SMS and optional voice calls.
-- **Ограничения и риски:** прибор не сертифицированное медицинское изделие и не заменяет экстренные службы. Если нет сети или сел аккумулятор, тревога не уйдёт. Это частично закрывают heartbeat и уведомления о питании.
+- **New code.** The `firmware/` PlatformIO project has an `esp32` environment for the device and `native` for tests. The proposed layout puts core logic in `lib/core/` and the HAL and entry point in `src/`.
+- **New documentation.** The `hardware/` directory contains the parts list, wiring diagram and enclosure notes. The user guide belongs in `docs/`.
+- **Dependencies.** PlatformIO, the Arduino framework for ESP32, a modem AT command library such as TinyGSM and the Unity testing framework.
+- **External systems.** Cellular coverage and a SIM with SMS service and voice calls if dialing is enabled.
+- **Limitations and risks.** This prototype has no medical certification and cannot replace emergency services. An exhausted battery or loss of cellular coverage can prevent transmission. Heartbeat and power notifications provide partial warning.

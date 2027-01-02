@@ -1,4 +1,4 @@
-// Тревоги на приборе целиком (задача 4.3, спецификация alert-delivery).
+// End-to-end alerts (task 4.3 of the alert-delivery specification).
 
 #include <unity.h>
 
@@ -9,7 +9,7 @@ using namespace alarmcore;
 
 static Rig* rig = nullptr;
 
-// Наблюдение стартует в момент 0; предтревога в 24 ч, тревога в 24 ч 15 мин.
+// Start monitoring at zero. Reminder at 24 h and alert at 24 h 15 min.
 static const Millis kRaise = 24 * kHour + 15 * kMinute;
 
 void setUp() {
@@ -28,7 +28,7 @@ void runUntil(Millis t) {
     if (t > rig->clock.monoMs()) rig->runFor(t - rig->clock.monoMs());
 }
 
-size_t alerts(const char* phone) { return rig->countTo(phone, "ТРЕВОГА!"); }
+size_t alerts(const char* phone) { return rig->countTo(phone, "ALERT!"); }
 size_t soses(const char* phone) { return rig->countTo(phone, "SOS!"); }
 
 void expectLast(const char* phone, const std::string& fragment) {
@@ -38,10 +38,10 @@ void expectLast(const char* phone, const std::string& fragment) {
 
 }  // namespace
 
-// --- Тревога неактивности ---
+// --- Inactivity alert ---
 
 void test_inactivity_alert_goes_to_every_contact() {
-    rig->sms(kAdminPhone, "ADD +4915112345678 Анна");
+    rig->sms(kAdminPhone, "ADD +4915112345678 Anna");
     runUntil(kRaise + 5 * kSecond);
     TEST_ASSERT_EQUAL(1, (int)alerts(kAdminPhone));
     TEST_ASSERT_EQUAL(1, (int)alerts(kUserPhone));
@@ -50,16 +50,16 @@ void test_inactivity_alert_goes_to_every_contact() {
 }
 
 void test_alert_text_contains_fields() {
-    rig->pressOk();  // реальная активность в 12:00 по местному времени
+    rig->pressOk();  // actual activity at 12:00 local time
     runUntil(kRaise + 5 * kSecond);
     std::string s = rig->lastTo(kAdminPhone);
-    TEST_ASSERT_TRUE_MESSAGE(contains(s, "ТРЕВОГА! Тревожная кнопка: нет активности 1 сут"), s.c_str());
-    TEST_ASSERT_TRUE_MESSAGE(contains(s, "(последняя 02.10 12:00)"), s.c_str());
-    TEST_ASSERT_TRUE_MESSAGE(contains(s, "Питание: сеть, аккум. 100%"), s.c_str());
-    TEST_ASSERT_TRUE_MESSAGE(contains(s, "Ответьте OK"), s.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(contains(s, "ALERT! Alarm button: no activity for 1 d"), s.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(contains(s, "(last at 02.10 12:00)"), s.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(contains(s, "Power: mains, battery 100%"), s.c_str());
+    TEST_ASSERT_TRUE_MESSAGE(contains(s, "Reply OK"), s.c_str());
 }
 
-// --- Тревога SOS ---
+// --- SOS alert ---
 
 void test_sos_hold_sends_immediately() {
     rig->runFor(kHour);
@@ -91,12 +91,12 @@ void test_sos_during_inactivity_alert_escalates() {
     rig->flush();
     TEST_ASSERT_EQUAL(1, (int)soses(kAdminPhone));
     TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::AlertSos);
-    // График повторов начался заново: следующая рассылка через минуту после SOS.
+    // The retry schedule restarts. The next round is one minute after SOS.
     rig->runFor(kMinute + 5 * kSecond);
     TEST_ASSERT_EQUAL(2, (int)soses(kAdminPhone));
 }
 
-// --- Повторы до подтверждения ---
+// --- Retries until acknowledgment ---
 
 void test_repeats_with_growing_pauses() {
     const Millis R = kRaise;
@@ -126,26 +126,26 @@ void test_contact_acknowledges() {
     runUntil(kRaise + 5 * kSecond);
     rig->sms(kUserPhone, "ok");
     rig->flush();
-    expectLast(kUserPhone, "Тревога принята");
-    expectLast(kAdminPhone, "Тревожная кнопка: тревога принята контактом Петя");
+    expectLast(kUserPhone, "Alert acknowledged");
+    expectLast(kAdminPhone, "Alarm button: alert acknowledged by Peter");
     rig->runFor(24 * kHour);
-    TEST_ASSERT_EQUAL(1, (int)alerts(kAdminPhone));  // повторов больше нет
+    TEST_ASSERT_EQUAL(1, (int)alerts(kAdminPhone));  // no more retries
     TEST_ASSERT_TRUE(rig->dev->alerts().acked());
 }
 
 void test_second_ack_says_already_accepted() {
     runUntil(kRaise + 5 * kSecond);
     rig->sms(kUserPhone, "OK");
-    rig->sms(kAdminPhone, "ОК");
-    expectLast(kAdminPhone, "уже принята контактом Петя");
+    rig->sms(kAdminPhone, "\u041E\u041A");
+    expectLast(kAdminPhone, "already acknowledged by Peter");
 }
 
 void test_ok_without_alert() {
     rig->sms(kUserPhone, "OK");
-    expectLast(kUserPhone, "Активной тревоги нет");
+    expectLast(kUserPhone, "No active alert");
 }
 
-// --- Индикация активной тревоги ---
+// --- Active alert indication ---
 
 void test_led_blinks_sound_off_by_default() {
     runUntil(kRaise + 5 * kSecond);
@@ -159,19 +159,19 @@ void test_sound_on_until_ack_then_led_until_clear() {
     TEST_ASSERT_TRUE(rig->ind.buzzer == BuzzerPattern::AlertReminder);
     rig->sms(kUserPhone, "OK");
     TEST_ASSERT_TRUE(rig->ind.buzzer == BuzzerPattern::Off);
-    TEST_ASSERT_TRUE(rig->ind.led == LedPattern::AlertActive);  // мигание до отбоя
+    TEST_ASSERT_TRUE(rig->ind.led == LedPattern::AlertActive);  // flash until all clear
     rig->pressOk();
     TEST_ASSERT_TRUE(rig->ind.led == LedPattern::Normal);
 }
 
-// --- Отбой ---
+// --- All clear ---
 
 void test_activity_clears_inactivity_alert() {
-    runUntil(kRaise + 5 * kMinute);  // 03.10 12:20 по местному времени
+    runUntil(kRaise + 5 * kMinute);  // 03.10 12:20 local time
     rig->pressOk();
     rig->flush();
-    expectLast(kAdminPhone, "Отбой: активность в 12:20");
-    expectLast(kUserPhone, "Отбой: активность в 12:20");
+    expectLast(kAdminPhone, "All clear: activity at 12:20");
+    expectLast(kUserPhone, "All clear: activity at 12:20");
     TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Monitoring);
     size_t before = alerts(kAdminPhone);
     rig->runFor(2 * kHour);
@@ -184,7 +184,7 @@ void test_acknowledged_alert_still_cleared_by_activity() {
     rig->runFor(kHour);
     rig->pressOk();
     rig->flush();
-    expectLast(kAdminPhone, "Отбой");
+    expectLast(kAdminPhone, "All clear");
 }
 
 void test_button_does_not_clear_sos() {
@@ -192,32 +192,32 @@ void test_button_does_not_clear_sos() {
     rig->pressOk();
     rig->flush();
     TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::AlertSos);
-    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "Отбой"));
+    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "All clear"));
     rig->sms(kAdminPhone, "OK");
     TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Monitoring);
     rig->flush();
-    expectLast(kUserPhone, "принята контактом Саша");
+    expectLast(kUserPhone, "acknowledged by Alex");
 }
 
 void test_monitoring_resumes_after_escalated_sos_is_acknowledged() {
-    runUntil(kRaise + 30 * kSecond);  // тревога неактивности
-    rig->holdSos(2100);               // поверх неё SOS
-    rig->sms(kUserPhone, "OK");       // SOS подтверждён
+    runUntil(kRaise + 30 * kSecond);  // inactivity alert
+    rig->holdSos(2100);               // SOS overrides it
+    rig->sms(kUserPhone, "OK");       // SOS acknowledged
     TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::Monitoring);
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
-    // Наблюдение идёт заново: через порог и льготный период — новая тревога неактивности.
+    // Monitoring restarts. A new inactivity alert follows the timeout and grace period.
     size_t before = alerts(kAdminPhone);
     rig->runFor(kRaise + 10 * kSecond);
     TEST_ASSERT_EQUAL((int)before + 1, (int)alerts(kAdminPhone));
 }
 
-// --- Перезапуск посреди тревоги ---
+// --- Restart during an alert ---
 
 void test_unacknowledged_alert_is_resent_after_reboot() {
     runUntil(kRaise + 5 * kSecond);
     rig->reboot(kMinute);
     rig->flush();
-    TEST_ASSERT_EQUAL(2, (int)alerts(kAdminPhone));  // исходная рассылка + повтор после перезапуска
+    TEST_ASSERT_EQUAL(2, (int)alerts(kAdminPhone));  // initial broadcast plus repeat after restart
     TEST_ASSERT_TRUE(rig->dev->state() == DeviceState::AlertInactivity);
 }
 
@@ -233,7 +233,7 @@ void test_acknowledged_alert_survives_reboot_silently() {
     TEST_ASSERT_TRUE(rig->ind.led == LedPattern::AlertActive);
     rig->pressOk();
     rig->flush();
-    expectLast(kAdminPhone, "Отбой");
+    expectLast(kAdminPhone, "All clear");
 }
 
 int main() {

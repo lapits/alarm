@@ -1,4 +1,4 @@
-// Шаблоны сообщений: обязательные поля и длина до 3 сегментов SMS (задача 4.2).
+// Message templates require specific fields and up to three SMS segments (task 4.2).
 
 #include <unity.h>
 
@@ -14,7 +14,10 @@ void tearDown() {}
 
 namespace {
 
-const char* kLongName = "Абвгдежзийклмнопрсту";       // 20 символов — максимум для имени
+// A maximum-length name that forces UCS-2 even in English messages.
+const char* kLongName =
+    "\u0410\u0411\u0412\u0413\u0414\u0415\u0416\u0417\u0418\u0419"
+    "\u041A\u041B\u041C\u041D\u041E\u041F\u0420\u0421\u0422\u0423";
 const int64_t kUtc = 1790931600;                      // 02.10.2026 09:00 UTC
 const int kTz = 180;
 
@@ -40,12 +43,12 @@ msg::AlertInfo worstAlert(AlertType type) {
 
 void test_inactivity_alert_has_all_fields() {
     std::string s = msg::alert(worstAlert(AlertType::Inactivity));
-    TEST_ASSERT_TRUE(contains(s, "ТРЕВОГА"));
+    TEST_ASSERT_TRUE(contains(s, "ALERT"));
     TEST_ASSERT_TRUE(contains(s, kLongName));
-    TEST_ASSERT_TRUE(contains(s, "нет активности 6 сут 23 ч"));
+    TEST_ASSERT_TRUE(contains(s, "no activity for 6 d 23 h"));
     TEST_ASSERT_TRUE(contains(s, "02.10 12:00"));
-    TEST_ASSERT_TRUE(contains(s, "сеть, аккум. 100%"));
-    TEST_ASSERT_TRUE(contains(s, "Ответьте OK"));
+    TEST_ASSERT_TRUE(contains(s, "mains, battery 100%"));
+    TEST_ASSERT_TRUE(contains(s, "Reply OK"));
     assertFits(s);
 }
 
@@ -57,9 +60,9 @@ void test_sos_alert_has_all_fields() {
     TEST_ASSERT_TRUE(contains(s, "SOS"));
     TEST_ASSERT_TRUE(contains(s, kLongName));
     TEST_ASSERT_TRUE(contains(s, "02.10 12:00"));
-    TEST_ASSERT_TRUE(contains(s, "назад"));
-    TEST_ASSERT_TRUE(contains(s, "аккумулятор 42%"));
-    TEST_ASSERT_TRUE(contains(s, "Ответьте OK"));
+    TEST_ASSERT_TRUE(contains(s, "ago"));
+    TEST_ASSERT_TRUE(contains(s, "battery 42%"));
+    TEST_ASSERT_TRUE(contains(s, "Reply OK"));
     assertFits(s);
 }
 
@@ -67,18 +70,18 @@ void test_alert_without_wall_time() {
     auto a = worstAlert(AlertType::Inactivity);
     a.lastActivityUtc.reset();
     std::string s = msg::alert(a);
-    TEST_ASSERT_TRUE(contains(s, "нет активности"));
-    TEST_ASSERT_FALSE(contains(s, "последняя"));
+    TEST_ASSERT_TRUE(contains(s, "no activity"));
+    TEST_ASSERT_FALSE(contains(s, "last at"));
     assertFits(s);
 }
 
 void test_clear_ack_and_test_messages() {
     std::string clear = msg::alertClear(kLongName, kUtc, kTz);
-    TEST_ASSERT_TRUE(contains(clear, "Отбой: активность в 12:00"));
+    TEST_ASSERT_TRUE(contains(clear, "All clear: activity at 12:00"));
     assertFits(clear);
 
     std::string note = msg::ackNotify(kLongName, kLongName);
-    TEST_ASSERT_TRUE(contains(note, "принята контактом"));
+    TEST_ASSERT_TRUE(contains(note, "acknowledged by"));
     assertFits(note);
     assertFits(msg::ackReply());
     assertFits(msg::alreadyAcked("+4915112345678"));
@@ -98,8 +101,8 @@ void test_status_worst_case_fits() {
     s.motionSensor = true;
     s.tz = kTz;
     std::string st = msg::status(s);
-    TEST_ASSERT_TRUE(contains(st, "пауза до 31.10 12:00"));
-    TEST_ASSERT_TRUE(contains(st, "Датчик движения: вкл."));
+    TEST_ASSERT_TRUE(contains(st, "paused until 31.10 12:00"));
+    TEST_ASSERT_TRUE(contains(st, "Motion: on."));
     assertFits(st);
 
     s.state = DeviceState::Monitoring;
@@ -120,8 +123,8 @@ void test_health_messages_fit() {
     assertFits(msg::powerRestored(kLongName, 100));
     assertFits(msg::batteryLow(kLongName, 20));
     assertFits(msg::batteryCritical(kLongName, 5));
-    TEST_ASSERT_TRUE(contains(msg::boot("X", ResetReason::Watchdog, s), "перезапущен (watchdog)"));
-    TEST_ASSERT_TRUE(contains(msg::heartbeat("X", s), "прибор работает"));
+    TEST_ASSERT_TRUE(contains(msg::boot("X", ResetReason::Watchdog, s), "restarted (watchdog)"));
+    TEST_ASSERT_TRUE(contains(msg::heartbeat("X", s), "device running"));
 }
 
 int main() {

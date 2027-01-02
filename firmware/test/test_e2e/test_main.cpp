@@ -1,5 +1,5 @@
-// Сквозной сценарий на фейках (задача 5.4):
-// 24 ч тишины -> предтревога -> тревога -> нет сети 20 мин -> доставка -> повтор -> OK -> нажатие кнопки.
+// End-to-end scenario with test doubles (task 5.4).
+// 24 h of inactivity -> reminder -> alert -> 20 min offline -> delivery -> retry -> OK -> check-in.
 
 #include <unity.h>
 
@@ -30,59 +30,59 @@ void runUntil(Rig& rig, Millis t) {
 void test_full_alert_cycle() {
     Rig rig;
     rig.clock.setTz(180);
-    rig.clock.setUtc(kSomeUtc);  // 02.10 12:00 по местному времени
+    rig.clock.setUtc(kSomeUtc);  // 02.10 12:00 local time
     rig.start();
     rig.configure();
-    rig.pressOk();  // последняя активность: 02.10 12:00
+    rig.pressOk();  // last activity at 02.10 12:00
 
-    // 24 ч тишины: предтревога со звуком и миганием.
+    // 24 h without activity triggers an audible reminder and flashing LED.
     runUntil(rig, 24 * kHour + kSecond);
     TEST_ASSERT_TRUE(rig.dev->state() == DeviceState::PreAlert);
     TEST_ASSERT_TRUE(rig.ind.buzzer == BuzzerPattern::PreAlert);
 
-    // Сеть пропадает в льготный период: предтревога всё равно звучит («Предтревога без сети»).
+    // The network drops during the grace period. The local reminder continues offline.
     runUntil(rig, 24 * kHour + 10 * kMinute);
     rig.gw.network = false;
     runUntil(rig, 24 * kHour + 12 * kMinute);
     TEST_ASSERT_TRUE(rig.ind.buzzer == BuzzerPattern::PreAlert);
     TEST_ASSERT_TRUE(rig.ind.led == LedPattern::PreAlert);
 
-    // Тревога поднимается без сети: ничего не уходит, прибор мигает.
+    // The alert starts offline. No messages go out and the LED flashes.
     const Millis R = 24 * kHour + 15 * kMinute;
     runUntil(rig, R + kMinute + 30 * kSecond);
     TEST_ASSERT_TRUE(rig.dev->state() == DeviceState::AlertInactivity);
     TEST_ASSERT_TRUE(rig.ind.led == LedPattern::AlertActive);
     TEST_ASSERT_TRUE(rig.gw.sent.empty());
 
-    // Сеть вернулась через 20 минут: уходит последний (самый свежий) раунд, по одному SMS на контакт.
+    // After 20 min the network returns. Deliver only the latest round, one SMS per contact.
     runUntil(rig, 24 * kHour + 30 * kMinute);
     rig.gw.network = true;
     runUntil(rig, 24 * kHour + 30 * kMinute + 5 * kSecond);
     TEST_ASSERT_EQUAL(2, (int)rig.gw.sent.size());
 
-    // Следующий повтор по графику: через 1 ч после раунда в R+11 мин.
+    // The next retry is due 1 h after the round at R+11 min.
     runUntil(rig, R + 71 * kMinute + 5 * kSecond);
     TEST_ASSERT_EQUAL(4, (int)rig.gw.sent.size());
 
-    // Петя подтверждает.
+    // Peter acknowledges.
     runUntil(rig, R + 80 * kMinute);
     rig.sms(kUserPhone, "OK");
     rig.flush();
 
-    // Через два часа после тревоги владелец нажимает кнопку (03.10 14:15).
+    // Two hours after the alert, the resident presses the button (03.10 14:15).
     runUntil(rig, R + 2 * kHour);
     rig.pressOk();
     rig.flush();
 
     const Expected expected[] = {
-        {kAdminPhone, "ТРЕВОГА! Тревожная кнопка: нет активности 1 сут (последняя 02.10 12:00)"},
-        {kUserPhone, "ТРЕВОГА! Тревожная кнопка: нет активности 1 сут (последняя 02.10 12:00)"},
-        {kAdminPhone, "ТРЕВОГА! Тревожная кнопка: нет активности 1 сут 1 ч"},
-        {kUserPhone, "ТРЕВОГА! Тревожная кнопка: нет активности 1 сут 1 ч"},
-        {kAdminPhone, "Тревожная кнопка: тревога принята контактом Петя."},
-        {kUserPhone, "Тревога принята. Остальные контакты уведомлены."},
-        {kAdminPhone, "Отбой: активность в 14:15 (Тревожная кнопка). Всё в порядке."},
-        {kUserPhone, "Отбой: активность в 14:15 (Тревожная кнопка). Всё в порядке."},
+        {kAdminPhone, "ALERT! Alarm button: no activity for 1 d (last at 02.10 12:00)"},
+        {kUserPhone, "ALERT! Alarm button: no activity for 1 d (last at 02.10 12:00)"},
+        {kAdminPhone, "ALERT! Alarm button: no activity for 1 d 1 h"},
+        {kUserPhone, "ALERT! Alarm button: no activity for 1 d 1 h"},
+        {kAdminPhone, "Alarm button: alert acknowledged by Peter."},
+        {kUserPhone, "Alert acknowledged. Other contacts notified."},
+        {kAdminPhone, "All clear: activity at 14:15 (Alarm button)."},
+        {kUserPhone, "All clear: activity at 14:15 (Alarm button)."},
     };
     const size_t n = sizeof(expected) / sizeof(expected[0]);
     std::string log;

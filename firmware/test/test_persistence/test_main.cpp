@@ -1,5 +1,5 @@
-// Сохранение отсчёта и паузы при перезапуске (задача 3.4, требование
-// «Сохранение состояния при перезапуске» спецификации activity-monitoring).
+// Preserve countdown and pause across restarts (task 3.4, state restoration
+// requirement from the activity-monitoring specification).
 
 #include <unity.h>
 
@@ -34,20 +34,20 @@ void expectStatus(const std::string& fragment) {
 
 }  // namespace
 
-// Сценарий «Перезапуск с известным временем».
+// Restart with known wall time.
 void test_reboot_with_time_restores_countdown() {
     rig->pressOk();
     rig->runFor(10 * kHour);
     rig->reboot(0);
-    expectStatus("До предтревоги: 14 ч");
-    expectStatus("Активность: 02.10 12:00, 10 ч назад");
+    expectStatus("Reminder in: 14 h");
+    expectStatus("Last activity: 02.10 12:00, 10 h ago");
 }
 
 void test_offline_time_counts_too() {
     rig->pressOk();
     rig->runFor(10 * kHour);
-    rig->reboot(5 * kHour);  // прибор был выключен 5 часов
-    expectStatus("До предтревоги: 9 ч");
+    rig->reboot(5 * kHour);  // powered off for 5 hours
+    expectStatus("Reminder in: 9 h");
 }
 
 void test_reboot_overdue_goes_to_prealert() {
@@ -58,19 +58,19 @@ void test_reboot_overdue_goes_to_prealert() {
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::PreAlert);
 }
 
-// Сценарий «Перезапуск без времени».
+// Restart without wall time.
 void test_reboot_without_time_counts_full_threshold_from_boot() {
     rig->pressOk();
     rig->runFor(10 * kHour);
     rig->clock.clearUtc();
     rig->reboot(0);
-    expectStatus("До предтревоги: 1 сут");
+    expectStatus("Reminder in: 1 d");
 
-    // Время пришло позже, активности после включения не было — отсчёт восстанавливается.
+    // Clock available later, no activity since startup. Restore the countdown.
     rig->runFor(10 * kMinute);
     rig->clock.setUtc(kSomeUtc + 10 * 3600 + 600);
     rig->runFor(kSecond);
-    expectStatus("До предтревоги: 13 ч 50 мин");
+    expectStatus("Reminder in: 13 h 50 min");
 }
 
 void test_activity_after_boot_wins_over_saved_state() {
@@ -82,13 +82,13 @@ void test_activity_after_boot_wins_over_saved_state() {
     rig->pressOk();
     rig->clock.setUtc(kSomeUtc + 10 * 3600 + 60);
     rig->runFor(kSecond);
-    expectStatus("До предтревоги: 1 сут");
+    expectStatus("Reminder in: 1 d");
 }
 
 void test_activity_writes_are_throttled() {
     rig->sms(kAdminPhone, "MOTION ON");
     int before = rig->storage.saveCount["state"];
-    for (int i = 0; i < 60; ++i) {  // движение каждую минуту в течение часа
+    for (int i = 0; i < 60; ++i) {  // motion every minute for an hour
         rig->motionPulse();
         rig->runFor(kMinute - 2500);
     }
@@ -104,9 +104,9 @@ void test_throttled_countdown_is_at_most_ten_minutes_shorter() {
     }
     rig->reboot(0);
     std::string s = status();
-    // Реальная последняя активность была только что; после перезапуска отсчёт
-    // может идти от момента не более чем на 10 минут раньше.
-    bool ok = contains(s, "До предтревоги: 23 ч 5") || contains(s, "До предтревоги: 1 сут");
+    // The most recent activity was just now. After restart the timer
+    // may count from a point up to 10 minutes earlier.
+    bool ok = contains(s, "Reminder in: 23 h 5") || contains(s, "Reminder in: 1 d");
     TEST_ASSERT_TRUE_MESSAGE(ok, s.c_str());
 }
 
@@ -115,15 +115,15 @@ void test_pause_survives_reboot() {
     rig->runFor(kDay);
     rig->reboot(kHour);
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Paused);
-    expectStatus("пауза до 05.10 12:00");
+    expectStatus("paused until 05.10 12:00");
 }
 
 void test_pause_that_ended_while_offline_counts_from_its_end() {
     rig->sms(kUserPhone, "PAUSE 12h");
     rig->runFor(kHour);
-    rig->reboot(24 * kHour);  // пауза закончилась через 11 ч после выключения
+    rig->reboot(24 * kHour);  // the pause expired 11 h after shutdown
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
-    expectStatus("До предтревоги: 11 ч");
+    expectStatus("Reminder in: 11 h");
 }
 
 void test_state_changes_are_saved_immediately() {

@@ -36,7 +36,7 @@ void Alerts::raise(AlertType type, Millis now) {
 }
 
 void Alerts::sendRound(Millis now) {
-    // Неотправленный прошлый раунд устарел: новый несёт свежие данные.
+    // Discard pending messages from the previous round. This round has fresher data.
     outbox_.drop(MsgKind::AlertRound);
     std::string text = msg::alert(ctx_.alertInfo(type_));
     for (const auto& c : settings_.contacts) outbox_.push(c.phone, text, MsgKind::AlertRound);
@@ -59,7 +59,7 @@ void Alerts::onActivity(const std::string& clearText) {
 
 std::string Alerts::acknowledge(const CommandSource& src) {
     if (!active_) return msg::noActiveAlert();
-    std::string by = src.console ? std::string("консоль") : settings_.displayName(src.contact);
+    std::string by = src.console ? std::string("console") : settings_.displayName(src.contact);
     if (acked_) return msg::alreadyAcked(ackedBy_);
 
     acked_ = true;
@@ -71,7 +71,7 @@ std::string Alerts::acknowledge(const CommandSource& src) {
     for (size_t i = 0; i < settings_.contacts.size(); ++i)
         if (src.console || static_cast<int>(i) != src.contact)
             outbox_.push(settings_.contacts[i].phone, note, MsgKind::AlertAck);
-    // SOS снимается подтверждением; тревога неактивности ждёт активности (отбоя).
+    // Acknowledgment clears SOS. An inactivity alert stays active until activity resumes.
     if (type_ == AlertType::Sos) active_ = false;
     changed_ = true;
     return msg::ackReply();
@@ -80,7 +80,7 @@ std::string Alerts::acknowledge(const CommandSource& src) {
 void Alerts::tick(Millis now) {
     if (active_ && !acked_ && now >= nextRound_) sendRound(now);
 
-    // Звоним, когда SMS этого раунда ушли (модем не может одновременно звонить и слать SMS).
+    // Start calling once this round's messages have been sent. The modem cannot do both at once.
     if (callPending_ && !calls_.active() && !outbox_.hasPending(MsgKind::AlertRound) && gateway_.networkRegistered()) {
         std::vector<std::string> phones;
         for (const auto& c : settings_.contacts) phones.push_back(c.phone);
@@ -97,7 +97,7 @@ void Alerts::restore(const PersistedState& s, Millis now) {
     acked_ = s.alertAcked;
     ackedBy_ = s.alertAckedBy;
     rounds_ = s.alertRound;
-    // Неподтверждённую тревогу рассылаем заново на ближайшем tick(): очередь в RAM пропала при перезапуске.
+    // Resend an unacknowledged alert on the next tick(). A restart cleared the RAM queue.
     nextRound_ = now;
 }
 

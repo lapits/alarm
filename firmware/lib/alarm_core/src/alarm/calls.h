@@ -1,7 +1,7 @@
 #pragma once
 
-// Дозвон при тревоге: по очереди звоним контактам, пока кто-нибудь не ответит.
-// Звонок только привлекает внимание: после ответа сразу кладём трубку.
+// Call contacts in order until someone answers the alert.
+// The call is only a prompt. Hang up as soon as the contact answers.
 
 #include <string>
 #include <vector>
@@ -13,7 +13,7 @@ namespace alarmcore {
 class CallSequencer {
 public:
     static constexpr Millis kRingTimeout = 30 * kSecond;
-    // Модем может не сразу сменить состояние после набора — «нет звонка» в первые секунды не считаем концом.
+    // After dialing, allow time for the modem status to change before treating idle as a hang-up.
     static constexpr Millis kIdleGrace = 2 * kSecond;
 
     void start(const std::vector<std::string>& phones) {

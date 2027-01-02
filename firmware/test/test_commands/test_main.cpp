@@ -1,4 +1,4 @@
-// SMS-команды: роли, имена, ответы и ошибки (задача 2.3, спецификация remote-configuration).
+// SMS roles, names, responses and errors (task 2.3, remote-configuration specification).
 
 #include <unity.h>
 
@@ -61,7 +61,7 @@ std::string sms(const char* from, const char* text) {
 
 void setUp() {
     settings = Settings();
-    settings.contacts.push_back({kAdmin, "Саша", true});
+    settings.contacts.push_back({kAdmin, "Alex", true});
     settings.contacts.push_back({kUser, "", false});
     host = new FakeHost();
     proc = new CommandProcessor(settings, *host);
@@ -72,7 +72,7 @@ void tearDown() {
     delete host;
 }
 
-// --- Доверенные номера и роли ---
+// --- Trusted numbers and roles ---
 
 void test_unknown_sender_ignored() {
     auto r = proc->handleSms("+70000000000", "STATUS");
@@ -82,14 +82,14 @@ void test_unknown_sender_ignored() {
 
 void test_regular_contact_cannot_change_timeout() {
     std::string r = sms(kUser, "TIMEOUT 12");
-    TEST_ASSERT_TRUE(contains(r, "только администратору"));
+    TEST_ASSERT_TRUE(contains(r, "Only an administrator"));
     TEST_ASSERT_EQUAL(24, settings.timeoutHours);
     TEST_ASSERT_EQUAL(0, host->changes);
 }
 
 void test_cannot_delete_last_admin() {
     std::string r = sms(kAdmin, "DEL +79001234567");
-    TEST_ASSERT_TRUE(contains(r, "хотя бы один администратор"));
+    TEST_ASSERT_TRUE(contains(r, "At least one administrator"));
     TEST_ASSERT_EQUAL(2, (int)settings.contacts.size());
 }
 
@@ -98,14 +98,14 @@ void test_sms_not_accepted_when_unconfigured() {
     TEST_ASSERT_FALSE(proc->handleSms(kAdmin, "STATUS").has_value());
 }
 
-// --- Контакты: номера и имена ---
+// --- Contact numbers and names ---
 
 void test_add_foreign_number_with_name() {
-    std::string r = sms(kAdmin, "ADD +4915112345678 Анна");
-    TEST_ASSERT_TRUE(contains(r, "Контакт добавлен"));
+    std::string r = sms(kAdmin, "ADD +4915112345678 Anna");
+    TEST_ASSERT_TRUE(contains(r, "Contact added"));
     TEST_ASSERT_EQUAL(3, (int)settings.contacts.size());
     TEST_ASSERT_EQUAL_STRING("+4915112345678", settings.contacts[2].phone.c_str());
-    TEST_ASSERT_EQUAL_STRING("Анна", settings.contacts[2].name.c_str());
+    TEST_ASSERT_EQUAL_STRING("Anna", settings.contacts[2].name.c_str());
     TEST_ASSERT_FALSE(settings.contacts[2].admin);
     TEST_ASSERT_EQUAL(1, host->changes);
 }
@@ -117,9 +117,9 @@ void test_add_russian_number_with_8() {
 }
 
 void test_add_admin_with_multiword_name() {
-    sms(kAdmin, "add +79001112233 admin Тётя Маша");
+    sms(kAdmin, "add +79001112233 admin Aunt May");
     TEST_ASSERT_TRUE(settings.contacts[2].admin);
-    TEST_ASSERT_EQUAL_STRING("Тётя Маша", settings.contacts[2].name.c_str());
+    TEST_ASSERT_EQUAL_STRING("Aunt May", settings.contacts[2].name.c_str());
 }
 
 void test_sender_in_national_format_recognized() {
@@ -132,45 +132,45 @@ void test_sixth_contact_rejected() {
     sms(kAdmin, "ADD +79000000004");
     sms(kAdmin, "ADD +79000000005");
     std::string r = sms(kAdmin, "ADD +79000000006");
-    TEST_ASSERT_TRUE(contains(r, "предел"));
+    TEST_ASSERT_TRUE(contains(r, "limit"));
     TEST_ASSERT_EQUAL(5, (int)settings.contacts.size());
 }
 
 void test_re_add_updates_role_and_name() {
-    std::string r = sms(kAdmin, "ADD +79007654321 ADMIN Петя");
-    TEST_ASSERT_TRUE(contains(r, "Контакт обновлён"));
+    std::string r = sms(kAdmin, "ADD +79007654321 ADMIN Peter");
+    TEST_ASSERT_TRUE(contains(r, "Contact updated"));
     TEST_ASSERT_EQUAL(2, (int)settings.contacts.size());
     TEST_ASSERT_TRUE(settings.contacts[1].admin);
-    TEST_ASSERT_EQUAL_STRING("Петя", settings.contacts[1].name.c_str());
+    TEST_ASSERT_EQUAL_STRING("Peter", settings.contacts[1].name.c_str());
 
-    // Без имени в команде имя сохраняется, роль меняется.
+    // Omitting the name preserves it while allowing the role to change.
     sms(kAdmin, "ADD 89007654321");
     TEST_ASSERT_FALSE(settings.contacts[1].admin);
-    TEST_ASSERT_EQUAL_STRING("Петя", settings.contacts[1].name.c_str());
+    TEST_ASSERT_EQUAL_STRING("Peter", settings.contacts[1].name.c_str());
 }
 
 void test_re_add_cannot_demote_last_admin() {
-    std::string r = sms(kAdmin, "ADD +79001234567 Саша");
-    TEST_ASSERT_TRUE(contains(r, "хотя бы один администратор"));
+    std::string r = sms(kAdmin, "ADD +79001234567 Alex");
+    TEST_ASSERT_TRUE(contains(r, "At least one administrator"));
     TEST_ASSERT_TRUE(settings.contacts[0].admin);
 }
 
 void test_invalid_phone_and_name() {
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "ADD 12345"), "Неверный номер"));
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "ADD"), "Неверный номер"));
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "ADD +79001112233 Очень длинное имя больше двадцати"), "Имя"));
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "ADD +79001112233 Саша!"), "HELP"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "ADD 12345"), "Invalid number"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "ADD"), "Invalid number"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "ADD +79001112233 This name exceeds twenty characters"), "Name"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "ADD +79001112233 Alex!"), "HELP"));
     TEST_ASSERT_EQUAL(2, (int)settings.contacts.size());
 }
 
 void test_delete_contact() {
     std::string r = sms(kAdmin, "DEL 89007654321");
-    TEST_ASSERT_TRUE(contains(r, "Контакт удалён"));
+    TEST_ASSERT_TRUE(contains(r, "Contact deleted"));
     TEST_ASSERT_EQUAL(1, (int)settings.contacts.size());
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "DEL +79009999999"), "не найден"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "DEL +79009999999"), "missing"));
 }
 
-// --- Набор команд ---
+// --- Supported commands ---
 
 void test_status() {
     TEST_ASSERT_EQUAL_STRING("STATUS-REPLY", sms(kUser, "status").c_str());
@@ -194,82 +194,82 @@ void test_pause() {
 }
 
 void test_ok_test_resume_list_help() {
-    TEST_ASSERT_EQUAL_STRING("ACK-REPLY", sms(kUser, "ОК").c_str());
+    TEST_ASSERT_EQUAL_STRING("ACK-REPLY", sms(kUser, "\u041E\u041A").c_str());
     TEST_ASSERT_EQUAL(1, host->lastAckSource.contact);
     TEST_ASSERT_EQUAL_STRING("TEST-REPLY", sms(kUser, "TEST").c_str());
     TEST_ASSERT_EQUAL_STRING("RESUME-REPLY", sms(kUser, "resume").c_str());
 
     std::string list = sms(kUser, "LIST");
-    TEST_ASSERT_TRUE(contains(list, "Саша +79001234567, админ"));
+    TEST_ASSERT_TRUE(contains(list, "Alex +79001234567, admin"));
     TEST_ASSERT_TRUE(contains(list, "+79007654321"));
 
     TEST_ASSERT_TRUE(contains(sms(kUser, "HELP"), "STATUS"));
 }
 
-// --- Подтверждение и ошибки команд ---
+// --- Confirmations and errors ---
 
 void test_timeout_set() {
-    TEST_ASSERT_EQUAL_STRING("Порог: 36 ч", sms(kAdmin, "TIMEOUT 36").c_str());
+    TEST_ASSERT_EQUAL_STRING("Timeout: 36 h", sms(kAdmin, "TIMEOUT 36").c_str());
     TEST_ASSERT_EQUAL(36, settings.timeoutHours);
     TEST_ASSERT_EQUAL(1, host->changes);
 }
 
 void test_timeout_out_of_range() {
     std::string r = sms(kAdmin, "TIMEOUT 500");
-    TEST_ASSERT_TRUE(contains(r, "от 1 до 168 ч"));
+    TEST_ASSERT_TRUE(contains(r, "1 to 168 h"));
     TEST_ASSERT_TRUE(contains(r, "HELP"));
     TEST_ASSERT_EQUAL(24, settings.timeoutHours);
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "TIMEOUT abc"), "от 1 до 168 ч"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "TIMEOUT abc"), "1 to 168 h"));
     TEST_ASSERT_EQUAL(0, host->changes);
 }
 
 void test_unknown_command() {
-    std::string r = sms(kUser, "ПРИВЕТ");
-    TEST_ASSERT_TRUE(contains(r, "не распознана"));
+    std::string r = sms(kUser, "HELLO");
+    TEST_ASSERT_TRUE(contains(r, "Unknown command"));
     TEST_ASSERT_TRUE(contains(r, "HELP"));
 }
 
 void test_other_settings_commands() {
-    TEST_ASSERT_EQUAL_STRING("Предтревога: 20 мин", sms(kAdmin, "GRACE 20").c_str());
+    TEST_ASSERT_EQUAL_STRING("Grace period: 20 min", sms(kAdmin, "GRACE 20").c_str());
     TEST_ASSERT_EQUAL(20, settings.graceMinutes);
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "GRACE 0"), "от 1 до 120 мин"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "GRACE 0"), "1 to 120 min"));
 
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "MOTION on"), "Датчик движения: включён"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "MOTION on"), "Motion: on"));
     TEST_ASSERT_TRUE(settings.motionSensor);
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "MOTION xyz"), "ON или OFF"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "MOTION xyz"), "ON or OFF"));
 
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "CALL ON"), "включён"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "CALL ON"), "on"));
     TEST_ASSERT_TRUE(settings.callOnAlert);
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "SOUND on"), "включён"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "SOUND on"), "on"));
     TEST_ASSERT_TRUE(settings.alertSound);
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "SOUND maybe"), "ON или OFF"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "SOUND maybe"), "ON or OFF"));
 
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "HEARTBEAT OFF"), "выключено"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "HEARTBEAT OFF"), "off"));
     TEST_ASSERT_EQUAL(0, settings.heartbeatDays);
-    TEST_ASSERT_TRUE(contains(sms(kAdmin, "HEARTBEAT 3"), "раз в 3 сут"));
+    TEST_ASSERT_TRUE(contains(sms(kAdmin, "HEARTBEAT 3"), "every 3 d"));
     TEST_ASSERT_TRUE(contains(sms(kAdmin, "HEARTBEAT 31"), "HELP"));
     TEST_ASSERT_EQUAL(3, settings.heartbeatDays);
 
-    TEST_ASSERT_EQUAL_STRING("Имя прибора: Бабушка Маша", sms(kAdmin, "NAME Бабушка   Маша").c_str());
-    TEST_ASSERT_EQUAL_STRING("Бабушка Маша", settings.deviceName.c_str());
+    TEST_ASSERT_EQUAL_STRING("Device name: Grandma May", sms(kAdmin, "NAME Grandma   May").c_str());
+    TEST_ASSERT_EQUAL_STRING("Grandma May", settings.deviceName.c_str());
     TEST_ASSERT_TRUE(contains(sms(kAdmin, "NAME"), "HELP"));
 
-    // Регулярный контакт не может менять ничего из этого.
-    for (const char* cmd : {"GRACE 5", "MOTION ON", "CALL OFF", "SOUND OFF", "HEARTBEAT 1", "NAME Икс", "ADD +79001112233", "DEL +79001234567"})
-        TEST_ASSERT_TRUE_MESSAGE(contains(sms(kUser, cmd), "только администратору"), cmd);
+    // A regular contact cannot change any of these settings.
+    for (const char* cmd : {"GRACE 5", "MOTION ON", "CALL OFF", "SOUND OFF", "HEARTBEAT 1", "NAME X", "ADD +79001112233", "DEL +79001234567"})
+        TEST_ASSERT_TRUE_MESSAGE(contains(sms(kUser, cmd), "Only an administrator"), cmd);
 }
 
-// --- USB-консоль ---
+// --- USB console ---
 
 void test_console_has_admin_rights() {
-    TEST_ASSERT_EQUAL_STRING("Порог: 48 ч", proc->handleConsole("TIMEOUT 48").c_str());
+    TEST_ASSERT_EQUAL_STRING("Timeout: 48 h", proc->handleConsole("TIMEOUT 48").c_str());
 }
 
 void test_console_first_contact_must_be_admin() {
     settings.contacts.clear();
-    TEST_ASSERT_TRUE(contains(proc->handleConsole("ADD +79001234567"), "Сначала добавьте администратора"));
+    TEST_ASSERT_TRUE(contains(proc->handleConsole("ADD +79001234567"), "Add an administrator first"));
     TEST_ASSERT_TRUE(settings.contacts.empty());
-    TEST_ASSERT_TRUE(contains(proc->handleConsole("ADD +79001234567 ADMIN Саша"), "Контакт добавлен"));
+    TEST_ASSERT_TRUE(contains(proc->handleConsole("ADD +79001234567 ADMIN Alex"), "Contact added"));
     TEST_ASSERT_TRUE(settings.configured());
     TEST_ASSERT_TRUE(proc->handleSms("+79001234567", "STATUS").has_value());
 }

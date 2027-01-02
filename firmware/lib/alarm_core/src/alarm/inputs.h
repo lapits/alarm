@@ -1,18 +1,18 @@
 #pragma once
 
-// Обработка входов: подавление дребезга кнопок, удержание SOS, подтверждение движения.
-// Все классы работают по опросу: update() вызывается на каждом tick().
+// Debounce buttons, time the SOS hold and confirm motion.
+// Poll all inputs with update() on each tick().
 
 #include "alarm/ports.h"
 
 namespace alarmcore {
 
-// Состояние меняется, только если сырой уровень продержался stableMs.
+// The raw level must persist for stableMs before the state changes.
 class Debouncer {
 public:
     explicit Debouncer(Millis stableMs) : stableMs_(stableMs) {}
 
-    // true — устоявшееся состояние только что изменилось.
+    // True when the debounced state has just changed.
     bool update(bool raw, Millis now) {
         if (raw != lastRaw_) {
             lastRaw_ = raw;
@@ -34,7 +34,7 @@ private:
     Millis rawSince_ = 0;
 };
 
-// Кнопка «Я в порядке»: событие в момент нажатия (после подавления дребезга).
+// The check-in button fires on the debounced press.
 class OkButton {
 public:
     static constexpr Millis kDebounce = 30;
@@ -45,7 +45,7 @@ private:
     Debouncer deb_{kDebounce};
 };
 
-// Кнопка SOS: событие один раз, когда кнопку продержали нажатой не меньше kHold.
+// SOS fires once after a continuous hold of at least kHold.
 class SosButton {
 public:
     static constexpr Millis kDebounce = 30;
@@ -54,7 +54,7 @@ public:
     bool update(bool raw, Millis now) {
         if (deb_.update(raw, now)) {
             if (deb_.pressed()) {
-                // Отсчёт удержания — с момента реального нажатия, до подавления дребезга.
+                // Time the hold from the physical press, before debouncing.
                 pressedAt_ = now - kDebounce;
                 fired_ = false;
             }
@@ -72,16 +72,16 @@ private:
     bool fired_ = false;
 };
 
-// Датчик движения: активность засчитывается, если между двумя срабатываниями
-// (фронтами сигнала) прошло не больше окна подтверждения.
+// Count motion as activity only when two rising edges occur
+// within the confirmation window.
 class MotionDetector {
 public:
     static constexpr Millis kDebounce = 50;
     static constexpr Millis kWindow = 2 * kMinute;
 
-    // true — движение подтверждено в этот момент.
+    // True on the update that confirms motion.
     bool update(bool raw, Millis now) {
-        if (!deb_.update(raw, now) || !deb_.pressed()) return false;  // интересует только фронт
+        if (!deb_.update(raw, now) || !deb_.pressed()) return false;  // use only the rising edge
         bool confirmed = hasTrigger_ && now - lastTrigger_ <= kWindow;
         hasTrigger_ = true;
         lastTrigger_ = now;

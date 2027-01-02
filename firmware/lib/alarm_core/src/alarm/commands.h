@@ -1,6 +1,6 @@
 #pragma once
 
-// Разбор и выполнение SMS-команд и команд USB-консоли.
+// Parse and run SMS and USB console commands.
 
 #include <optional>
 #include <string>
@@ -12,11 +12,11 @@
 namespace alarmcore {
 
 struct CommandSource {
-    bool console = false;  // USB-консоль: физический доступ, права администратора
-    int contact = -1;      // индекс контакта, приславшего SMS
+    bool console = false;  // USB console with physical access and administrator privileges
+    int contact = -1;      // index of the contact who sent the SMS
 };
 
-// Действия, которые выполняет сам прибор (их нельзя сделать, просто поменяв настройки).
+// Device actions that require more than a settings change.
 class CommandHost {
 public:
     virtual ~CommandHost() = default;
@@ -25,7 +25,7 @@ public:
     virtual std::string sendTest() = 0;
     virtual std::string pause(Millis duration) = 0;
     virtual std::string resume() = 0;
-    // Настройки изменены: сохранить и применить.
+    // Save and apply modified settings.
     virtual void settingsChanged() = 0;
 };
 
@@ -34,18 +34,18 @@ struct CommandInfo {
     bool adminOnly;
 };
 
-// Все поддерживаемые команды (по ним же проверяется справка и документация).
+// All supported commands. Also used to check help and documentation.
 const std::vector<CommandInfo>& commandList();
 
 class CommandProcessor {
 public:
     CommandProcessor(Settings& settings, CommandHost& host);
 
-    // Команда из SMS. Пусто — отправитель не из списка контактов или прибор не настроен:
-    // команда не выполняется, ответа нет.
+    // SMS command. An empty result means the device is unconfigured or the sender is unknown.
+    // In either case the device takes no action and sends no reply.
     std::optional<std::string> handleSms(const std::string& sender, const std::string& text);
 
-    // Команда из USB-консоли: всегда выполняется с правами администратора.
+    // USB console commands always run with administrator privileges.
     std::string handleConsole(const std::string& text);
 
 private:

@@ -5,11 +5,24 @@
 .vscode/launch.json
 .vscode/ipch
 
-# Claude Code: личные настройки не коммитим (скиллы и команды OpenSpec в .claude/ — коммитим)
+# Local editor and operating system files
 .claude/settings.local.json
-
-# ОС и редакторы
 Thumbs.db
 Desktop.ini
 .DS_Store
 *.swp
+__pycache__/
+
+# Local tools, board images, private project notes and backups
+.tools/
+/hardware/private/
+/hardware/assembly-plan.md
+/hardware/marketplace-kit.md
+/hardware/sourcing-review.md
+/hardware/backups/
+/desktop/.local/
+*.bundle
+
+# Only the public build log is tracked here.
+/media/*
+!/media/README.md

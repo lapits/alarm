@@ -1,5 +1,5 @@
-// Наблюдение за активностью на приборе целиком (задачи 3.2, 3.3,
-// спецификация activity-monitoring).
+// End-to-end activity monitoring (tasks 3.2 and 3.3
+// in the activity-monitoring specification).
 
 #include <unity.h>
 
@@ -29,7 +29,7 @@ std::string status() {
 
 }  // namespace
 
-// --- Источники активности ---
+// --- Activity sources ---
 
 void test_button_press_resets_timer() {
     rig->runFor(20 * kHour);
@@ -37,7 +37,7 @@ void test_button_press_resets_timer() {
     TEST_ASSERT_TRUE(rig->ind.beeps.size() == 1 && rig->ind.beeps[0] == Beep::Click);
     rig->runFor(20 * kHour);
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
-    TEST_ASSERT_TRUE(contains(status(), "До предтревоги: 4 ч"));
+    TEST_ASSERT_TRUE(contains(status(), "Reminder in: 4 h"));
 }
 
 void test_button_counts_with_motion_sensor_on() {
@@ -62,7 +62,7 @@ void test_confirmed_motion_counts_when_sensor_on() {
     rig->runFor(20 * kHour);
     rig->motionPulse();
     rig->runFor(30 * kSecond);
-    rig->motionPulse();  // второе срабатывание в окне — подтверждено
+    rig->motionPulse();  // the second pulse in the window confirms motion
     rig->runFor(20 * kHour);
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
 }
@@ -75,7 +75,7 @@ void test_single_motion_does_not_count() {
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::PreAlert);
 }
 
-// --- Таймер неактивности и предтревога ---
+// --- Inactivity timer and reminder ---
 
 void test_threshold_not_reached() {
     rig->runFor(24 * kHour - kMinute);
@@ -95,7 +95,7 @@ void test_owner_cancels_prealert() {
     rig->pressOk();
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
     TEST_ASSERT_TRUE(rig->ind.buzzer == BuzzerPattern::Off);
-    rig->runFor(20 * kMinute);  // льготный период давно бы истёк
+    rig->runFor(20 * kMinute);  // the grace period would have expired long ago
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
 }
 
@@ -113,12 +113,12 @@ void test_changed_threshold_and_grace_apply() {
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::TimedOut);
 }
 
-// --- Пауза наблюдения ---
+// --- Pausing monitoring ---
 
 void test_pause_expires_and_full_threshold_restarts() {
     rig->sms(kUserPhone, "PAUSE 3d");
-    TEST_ASSERT_TRUE(contains(rig->lastTo(kUserPhone), "Пауза до 05.10 12:00"));
-    TEST_ASSERT_TRUE(rig->gw.sentTo(kAdminPhone).empty());  // остальным не рассылается
+    TEST_ASSERT_TRUE(contains(rig->lastTo(kUserPhone), "Paused until 05.10 12:00"));
+    TEST_ASSERT_TRUE(rig->gw.sentTo(kAdminPhone).empty());  // no broadcast to others
     rig->runFor(3 * kDay + kSecond);
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
     rig->runFor(23 * kHour);
@@ -132,11 +132,11 @@ void test_button_ends_pause_early() {
     rig->runFor(kDay);
     rig->pressOk();
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
-    { std::string st = status(); TEST_ASSERT_TRUE_MESSAGE(contains(st, "До предтревоги: 1 сут"), st.c_str()); }
+    { std::string st = status(); TEST_ASSERT_TRUE_MESSAGE(contains(st, "Reminder in: 1 d"), st.c_str()); }
 }
 
-// Тот случай, ради которого кнопка засчитывается всегда: датчик движения включён,
-// человек слышит предтревогу и жмёт кнопку — тревога не уходит.
+// The button must always count. With motion enabled, the resident
+// can hear the reminder and press the button to prevent an alert.
 void test_button_cancels_prealert_with_motion_sensor_on() {
     rig->sms(kAdminPhone, "MOTION ON");
     rig->runFor(24 * kHour + 5 * kMinute);
@@ -158,10 +158,10 @@ void test_motion_during_pause_is_ignored() {
 
 void test_resume_command() {
     rig->sms(kUserPhone, "RESUME");
-    TEST_ASSERT_TRUE(contains(rig->lastTo(kUserPhone), "Пауза не была включена"));
+    TEST_ASSERT_TRUE(contains(rig->lastTo(kUserPhone), "Monitoring is already active"));
     rig->sms(kUserPhone, "PAUSE 12h");
     rig->sms(kUserPhone, "RESUME");
-    { std::string r = rig->lastTo(kUserPhone); TEST_ASSERT_TRUE_MESSAGE(contains(r, "Наблюдение возобновлено. До предтревоги: 1 сут"), r.c_str()); }
+    { std::string r = rig->lastTo(kUserPhone); TEST_ASSERT_TRUE_MESSAGE(contains(r, "Monitoring resumed. Reminder in: 1 d"), r.c_str()); }
     TEST_ASSERT_TRUE(rig->dev->monitorPhase() == MonitorPhase::Monitoring);
 }
 
@@ -170,11 +170,11 @@ void test_status_shows_pause_and_activity() {
     rig->pressOk();
     rig->runFor(kHour);
     std::string s = status();
-    TEST_ASSERT_TRUE(contains(s, "наблюдение"));
-    TEST_ASSERT_TRUE(contains(s, "Активность: 02.10 14:00, 1 ч назад"));
-    TEST_ASSERT_TRUE(contains(s, "До предтревоги: 23 ч"));
+    TEST_ASSERT_TRUE(contains(s, "monitoring"));
+    TEST_ASSERT_TRUE(contains(s, "Last activity: 02.10 14:00, 1 h ago"));
+    TEST_ASSERT_TRUE(contains(s, "Reminder in: 23 h"));
     rig->sms(kUserPhone, "PAUSE 1d");
-    TEST_ASSERT_TRUE(contains(status(), "пауза до 03.10 15:00"));
+    TEST_ASSERT_TRUE(contains(status(), "paused until 03.10 15:00"));
 }
 
 int main() {

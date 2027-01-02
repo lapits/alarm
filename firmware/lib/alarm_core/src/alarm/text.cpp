@@ -38,7 +38,7 @@ bool decodeUtf8(const std::string& s, std::u32string& out) {
             if ((cc & 0xC0) != 0x80) return false;
             cp = (cp << 6) | (cc & 0x3F);
         }
-        // Отсекаем «длинные» кодировки и суррогаты.
+        // Reject overlong encodings and surrogate code points.
         if ((extra == 1 && cp < 0x80) || (extra == 2 && cp < 0x800) || (extra == 3 && cp < 0x10000) ||
             (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF)
             return false;
@@ -98,7 +98,7 @@ std::string commandKeyword(const std::string& word) {
         unsigned char c = static_cast<unsigned char>(word[i]);
         if (c == 0xD0 && i + 1 < word.size()) {
             unsigned char n = static_cast<unsigned char>(word[i + 1]);
-            // О (D0 9E), о (D0 BE), К (D0 9A), к (D0 BA)
+            // UTF-8 for Cyrillic O (D0 9E, D0 BE) and K (D0 9A, D0 BA), in both cases.
             if (n == 0x9E || n == 0xBE) {
                 out.push_back('O');
                 ++i;
@@ -135,8 +135,8 @@ int smsSegments(const std::string& s) {
     if (!decodeUtf8(s, cps)) return 0;
     bool gsm7 = true;
     for (char32_t cp : cps) {
-        // Упрощённо: печатный ASCII и перевод строки. Символы ^{}[]~\| в GSM-7 занимают
-        // два септета — считаем их «не GSM-7», чтобы не занижать длину.
+        // Approximate GSM-7 with printable ASCII and line breaks. Characters such as ^{}[]~\|
+        // need two septets, so use the wider encoding to avoid undercounting.
         bool basic = (cp >= 0x20 && cp <= 0x7E && cp != '^' && cp != '{' && cp != '}' && cp != '[' && cp != ']' &&
                       cp != '~' && cp != '\\' && cp != '|' && cp != '`') ||
                      cp == '\n' || cp == '\r';

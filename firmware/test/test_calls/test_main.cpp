@@ -1,4 +1,4 @@
-// Дозвон при тревоге (задача 4.4, требование «Дозвон при тревоге» спецификации alert-delivery).
+// Calls during alerts (task 4.4, call requirement in the alert-delivery specification).
 
 #include <unity.h>
 
@@ -28,7 +28,7 @@ void runUntil(Millis t) {
 
 }  // namespace
 
-// --- Очерёдность (модульно) ---
+// --- Calling order (unit tests) ---
 
 void test_sequencer_moves_on_after_timeout_and_stops_on_answer() {
     FakeGateway gw;
@@ -43,9 +43,9 @@ void test_sequencer_moves_on_after_timeout_and_stops_on_answer() {
     TEST_ASSERT_EQUAL(2, (int)gw.dialed.size());
     TEST_ASSERT_EQUAL_STRING("+1", gw.dialed[0].c_str());
     TEST_ASSERT_EQUAL_STRING("+2", gw.dialed[1].c_str());
-    TEST_ASSERT_TRUE(now >= CallSequencer::kRingTimeout);  // первому дали 30 с
+    TEST_ASSERT_TRUE(now >= CallSequencer::kRingTimeout);  // the first contact had 30 s
     TEST_ASSERT_TRUE(now < CallSequencer::kRingTimeout + 2 * kSecond);
-    TEST_ASSERT_TRUE(gw.status == CallStatus::Idle);  // трубка положена
+    TEST_ASSERT_TRUE(gw.status == CallStatus::Idle);  // hung up
 }
 
 void test_sequencer_skips_failed_dial_and_ends_after_last() {
@@ -56,50 +56,50 @@ void test_sequencer_skips_failed_dial_and_ends_after_last() {
     Millis now = 0;
     while (seq.active() && now < 5 * kMinute) {
         seq.tick(now, gw);
-        if (now == 10 * kSecond) gw.status = CallStatus::Ended;  // первый сбросил вызов
+        if (now == 10 * kSecond) gw.status = CallStatus::Ended;  // the first contact declined
         now += 100;
     }
     TEST_ASSERT_EQUAL(2, (int)gw.dialed.size());
     TEST_ASSERT_FALSE(seq.active());
 }
 
-// --- На приборе ---
+// --- Device tests ---
 
-// Сценарий «Первый контакт не ответил».
+// The first contact does not answer.
 void test_first_contact_silent_second_answers() {
     rig->sms(kAdminPhone, "CALL ON");
     rig->gw.answerOn[kUserPhone] = true;
-    runUntil(kRaise + 55 * kSecond);  // до второй рассылки
+    runUntil(kRaise + 55 * kSecond);  // before the second broadcast
     TEST_ASSERT_EQUAL(2, (int)rig->gw.dialed.size());
     TEST_ASSERT_EQUAL_STRING(kAdminPhone, rig->gw.dialed[0].c_str());
     TEST_ASSERT_EQUAL_STRING(kUserPhone, rig->gw.dialed[1].c_str());
 }
 
-// Сценарий «Дозвон выключен».
+// Calls are disabled.
 void test_no_calls_when_disabled() {
     runUntil(kRaise + 2 * kHour);
     TEST_ASSERT_TRUE(rig->gw.dialed.empty());
-    TEST_ASSERT_TRUE(rig->countTo(kAdminPhone, "ТРЕВОГА!") > 1);
+    TEST_ASSERT_TRUE(rig->countTo(kAdminPhone, "ALERT!") > 1);
 }
 
 void test_calls_follow_every_round() {
-    rig->sms(kAdminPhone, "CALL ON");  // никто не отвечает
+    rig->sms(kAdminPhone, "CALL ON");  // nobody answers
     runUntil(kRaise + 12 * kMinute);
-    // Три рассылки (сразу, +1 мин, +11 мин) — после каждой обзвон обоих контактов.
-    TEST_ASSERT_EQUAL(3, (int)rig->countTo(kAdminPhone, "ТРЕВОГА!"));
+    // Call both contacts after each of three broadcasts (immediate, +1 min, +11 min).
+    TEST_ASSERT_EQUAL(3, (int)rig->countTo(kAdminPhone, "ALERT!"));
     TEST_ASSERT_EQUAL(6, (int)rig->gw.dialed.size());
 }
 
 void test_sms_sent_before_calls() {
     rig->sms(kAdminPhone, "CALL ON");
     runUntil(kRaise + 5 * kSecond);
-    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kUserPhone, "ТРЕВОГА!"));
-    TEST_ASSERT_EQUAL(1, (int)rig->gw.dialed.size());  // звонок начался после SMS
+    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kUserPhone, "ALERT!"));
+    TEST_ASSERT_EQUAL(1, (int)rig->gw.dialed.size());  // call started after SMS
 }
 
 void test_ack_stops_calls() {
     rig->sms(kAdminPhone, "CALL ON");
-    runUntil(kRaise + 10 * kSecond);  // звоним первому контакту
+    runUntil(kRaise + 10 * kSecond);  // calling the first contact
     TEST_ASSERT_TRUE(rig->gw.status == CallStatus::Ringing);
     rig->sms(kUserPhone, "OK");
     TEST_ASSERT_TRUE(rig->gw.status == CallStatus::Idle);

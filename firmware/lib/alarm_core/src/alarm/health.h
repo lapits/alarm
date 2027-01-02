@@ -1,6 +1,6 @@
 #pragma once
 
-// Здоровье прибора: контроль питания и аккумулятора, расписание heartbeat.
+// Power and battery monitoring and heartbeat scheduling.
 
 #include <cstdint>
 #include <optional>
@@ -13,10 +13,10 @@ namespace alarmcore {
 
 class HealthMonitor {
 public:
-    static constexpr Millis kPowerLossDelay = 2 * kMinute;  // кратковременные провалы не считаем
+    static constexpr Millis kPowerLossDelay = 2 * kMinute;  // ignore brief dips
     static constexpr int kLowBattery = 20;
     static constexpr int kCriticalBattery = 5;
-    static constexpr int64_t kHeartbeatSecondOfDay = 12 * 3600;  // 12:00 по местному времени
+    static constexpr int64_t kHeartbeatSecondOfDay = 12 * 3600;  // 12:00 local time
 
     enum class Event { PowerLost, PowerRestored, BatteryLow, BatteryCritical };
 
@@ -35,7 +35,7 @@ public:
             lossNotified_ = true;
             events.push_back(Event::PowerLost);
         }
-        // О заряде предупреждаем, только когда пропадание питания подтверждено.
+        // Send battery warnings only after confirming loss of external power.
         if (lossNotified_ && battery >= 0) {
             if (battery <= kCriticalBattery && !criticalSent_) {
                 criticalSent_ = true;
@@ -51,7 +51,7 @@ public:
 
     static bool lowBattery(bool external, int battery) { return !external && battery >= 0 && battery <= kLowBattery; }
 
-    // Пора ли отправить heartbeat. Первый раз — только запоминает текущие сутки.
+    // Check whether a heartbeat is due. The first call only records the current day.
     bool heartbeatDue(int64_t utc, int tz, int periodDays) {
         if (periodDays <= 0) return false;
         int64_t today = fmt::localDay(utc, tz);

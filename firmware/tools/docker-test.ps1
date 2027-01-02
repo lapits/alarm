@@ -1,11 +1,11 @@
-# Запуск PlatformIO в Docker-контейнере (Linux) для проекта прошивки.
-# По умолчанию гоняет тесты на ПК: pio test -e native.
-# Другие команды pio передаются аргументами, например:
+# Run PlatformIO in a Linux Docker container for the firmware project.
+# The default command runs the native PC tests with pio test -e native.
+# Pass other pio commands as arguments. Examples follow.
 #   .\firmware\tools\docker-test.ps1 test -e native -f test_phone
 #   .\firmware\tools\docker-test.ps1 run -e esp32
 #
-# Сборочные файлы контейнера лежат в томах Docker, а не в firmware/.pio,
-# поэтому они не мешают сборке из Windows или VS Code.
+# Container builds use Docker volumes instead of firmware/.pio
+# so they stay separate from builds in Windows or VS Code.
 
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 

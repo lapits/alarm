@@ -6,246 +6,246 @@ namespace alarmcore::msg {
 
 namespace {
 
-const char* const kHelpHint = " Справка: HELP";
+const char* const kHelpHint = " Help: HELP";
 
-// Оставшееся время округляем вверх до минуты: «осталось 3 ч 59 мин 58 с» — это «4 ч».
+// Round up to a full minute. A remaining time of 3 h 59 min 58 s displays as 4 h.
 Millis ceilMinute(Millis ms) { return ms <= 0 ? 0 : (ms + kMinute - 1) / kMinute * kMinute; }
 
 std::string power(const PowerInfo& p) {
-    std::string out = p.external ? "сеть" : "аккумулятор";
-    if (p.battery >= 0) out += p.external ? ", аккум. " + std::to_string(p.battery) + "%" : " " + std::to_string(p.battery) + "%";
+    std::string out = p.external ? "mains" : "battery";
+    if (p.battery >= 0) out += p.external ? ", battery " + std::to_string(p.battery) + "%" : " " + std::to_string(p.battery) + "%";
     return out;
 }
 
 std::string stateName(const StatusInfo& s) {
     switch (s.state) {
         case DeviceState::Unconfigured:
-            return "не настроен";
+            return "unconfigured";
         case DeviceState::Monitoring:
-            return "наблюдение";
+            return "monitoring";
         case DeviceState::PreAlert:
-            return "предтревога";
+            return "reminder";
         case DeviceState::Paused:
-            if (s.pauseUntilUtc) return "пауза до " + fmt::dateTime(*s.pauseUntilUtc, s.tz);
-            return "пауза ещё " + fmt::duration(ceilMinute(s.pauseRemaining));
+            if (s.pauseUntilUtc) return "paused until " + fmt::dateTime(*s.pauseUntilUtc, s.tz);
+            return "paused for another " + fmt::duration(ceilMinute(s.pauseRemaining));
         case DeviceState::AlertInactivity:
-            return s.alertAcked ? "тревога (принята)" : "ТРЕВОГА, не подтверждена";
+            return s.alertAcked ? "alert (acknowledged)" : "ALERT, unacknowledged";
         case DeviceState::AlertSos:
-            return "SOS, не подтверждён";
+            return "SOS, unacknowledged";
     }
     return "";
 }
 
 std::string lastActivity(std::optional<int64_t> utc, Millis since, int tz) {
-    std::string out = "Активность: ";
+    std::string out = "Last activity: ";
     if (utc) out += fmt::dateTime(*utc, tz) + ", ";
-    out += fmt::duration(since) + " назад.";
+    out += fmt::duration(since) + " ago.";
     return out;
 }
 
-std::string onOff(bool on) { return on ? "включён" : "выключен"; }
+std::string onOff(bool on) { return on ? "on" : "off"; }
 
 std::string contactLine(const Contact& c) {
     std::string out = c.name.empty() ? c.phone : c.name + " " + c.phone;
-    if (c.admin) out += ", админ";
+    if (c.admin) out += ", admin";
     return out;
 }
 
 }  // namespace
 
-// --- Справка и статус ---
+// --- Help and status ---
 
 std::string help() {
-    return "Команды: STATUS, OK, TEST, LIST, PAUSE 12h/3d, RESUME. Админ: TIMEOUT ч, GRACE мин, "
-           "MOTION ON/OFF, ADD номер [ADMIN] [имя], DEL номер, CALL ON/OFF, SOUND ON/OFF, "
-           "HEARTBEAT дни/OFF, NAME имя";
+    return "Commands: STATUS, OK, TEST, LIST, PAUSE 12h/3d, RESUME. Admin: TIMEOUT h, GRACE min, "
+           "MOTION ON/OFF, ADD number [ADMIN] [name], DEL number, CALL ON/OFF, SOUND ON/OFF, "
+           "HEARTBEAT days/OFF, NAME name";
 }
 
 std::string status(const StatusInfo& s) {
     std::string out = s.deviceName + ": " + stateName(s) + ". ";
     if (s.state != DeviceState::Unconfigured) out += lastActivity(s.lastActivityUtc, s.sinceActivity, s.tz) + " ";
-    if (s.untilPreAlert) out += "До предтревоги: " + fmt::duration(ceilMinute(*s.untilPreAlert)) + ". ";
-    out += "Питание: " + power(s.power) + ". ";
-    out += "Сигнал: " + (s.signal >= 0 ? std::to_string(s.signal) + "%" : std::string("нет данных")) + ". ";
-    out += std::string("Датчик движения: ") + (s.motionSensor ? "вкл." : "выкл.");
+    if (s.untilPreAlert) out += "Reminder in: " + fmt::duration(ceilMinute(*s.untilPreAlert)) + ". ";
+    out += "Power: " + power(s.power) + ". ";
+    out += "Signal: " + (s.signal >= 0 ? std::to_string(s.signal) + "%" : std::string("unknown")) + ". ";
+    out += std::string("Motion: ") + (s.motionSensor ? "on." : "off.");
     return out;
 }
 
 std::string contactList(const Settings& s) {
-    std::string out = "Контакты (" + std::to_string(s.contacts.size()) + "/" + std::to_string(Settings::kMaxContacts) + "):";
+    std::string out = "Contacts (" + std::to_string(s.contacts.size()) + "/" + std::to_string(Settings::kMaxContacts) + "):";
     for (size_t i = 0; i < s.contacts.size(); ++i) out += "\n" + std::to_string(i + 1) + ". " + contactLine(s.contacts[i]);
     return out;
 }
 
-// --- Тревоги ---
+// --- Alerts ---
 
 std::string alert(const AlertInfo& a) {
     std::string out;
     if (a.type == AlertType::Sos) {
-        out = "SOS! " + a.deviceName + ": нажата кнопка SOS. ";
+        out = "SOS! " + a.deviceName + ": SOS button pressed. ";
         out += lastActivity(a.lastActivityUtc, a.sinceActivity, a.tz) + " ";
     } else {
-        out = "ТРЕВОГА! " + a.deviceName + ": нет активности " + fmt::duration(a.sinceActivity);
-        if (a.lastActivityUtc) out += " (последняя " + fmt::dateTime(*a.lastActivityUtc, a.tz) + ")";
+        out = "ALERT! " + a.deviceName + ": no activity for " + fmt::duration(a.sinceActivity);
+        if (a.lastActivityUtc) out += " (last at " + fmt::dateTime(*a.lastActivityUtc, a.tz) + ")";
         out += ". ";
     }
-    out += "Питание: " + power(a.power) + ". Ответьте OK, чтобы подтвердить.";
+    out += "Power: " + power(a.power) + ". Reply OK to acknowledge.";
     return out;
 }
 
 std::string alertClear(const std::string& deviceName, std::optional<int64_t> activityUtc, int tz) {
-    if (activityUtc) return "Отбой: активность в " + fmt::clock(*activityUtc, tz) + " (" + deviceName + "). Всё в порядке.";
-    return "Отбой: снова есть активность (" + deviceName + "). Всё в порядке.";
+    if (activityUtc) return "All clear: activity at " + fmt::clock(*activityUtc, tz) + " (" + deviceName + ").";
+    return "All clear: activity resumed (" + deviceName + ").";
 }
 
-std::string ackReply() { return "Тревога принята. Остальные контакты уведомлены."; }
+std::string ackReply() { return "Alert acknowledged. Other contacts notified."; }
 
 std::string ackNotify(const std::string& deviceName, const std::string& byName) {
-    return deviceName + ": тревога принята контактом " + byName + ".";
+    return deviceName + ": alert acknowledged by " + byName + ".";
 }
 
-std::string alreadyAcked(const std::string& byName) { return "Тревога уже принята контактом " + byName + "."; }
+std::string alreadyAcked(const std::string& byName) { return "Alert already acknowledged by " + byName + "."; }
 
-std::string noActiveAlert() { return "Активной тревоги нет."; }
+std::string noActiveAlert() { return "No active alert."; }
 
-// --- Тест, пауза ---
+// --- Tests and pauses ---
 
 std::string testMessage(const std::string& deviceName) {
-    return "ТЕСТ. " + deviceName + ": прибор на связи. Это проверочное сообщение, отвечать не нужно.";
+    return "TEST. " + deviceName + ": device online. This is a test. No reply needed.";
 }
 
-std::string testSent(size_t contacts) { return "Тест отправлен всем контактам: " + std::to_string(contacts) + "."; }
+std::string testSent(size_t contacts) { return "Test sent to all contacts. Total: " + std::to_string(contacts) + "."; }
 
 std::string pauseSet(std::optional<int64_t> untilUtc, Millis duration, int tz) {
-    std::string out = untilUtc ? "Пауза до " + fmt::dateTime(*untilUtc, tz) : "Пауза на " + fmt::duration(ceilMinute(duration));
-    return out + ". Снять раньше: RESUME или кнопка «Я в порядке».";
+    std::string out = untilUtc ? "Paused until " + fmt::dateTime(*untilUtc, tz) : "Paused for " + fmt::duration(ceilMinute(duration));
+    return out + ". To end early, send RESUME or press the check-in button.";
 }
 
 std::string resumed(Millis untilPreAlert) {
-    return "Наблюдение возобновлено. До предтревоги: " + fmt::duration(ceilMinute(untilPreAlert)) + ".";
+    return "Monitoring resumed. Reminder in: " + fmt::duration(ceilMinute(untilPreAlert)) + ".";
 }
 
-std::string notPaused() { return "Пауза не была включена, наблюдение идёт."; }
+std::string notPaused() { return "Monitoring is already active."; }
 
-// --- Ответы на изменение настроек ---
+// --- Settings confirmations ---
 
-std::string timeoutSet(int hours) { return "Порог: " + std::to_string(hours) + " ч"; }
-std::string graceSet(int minutes) { return "Предтревога: " + std::to_string(minutes) + " мин"; }
-std::string motionSet(bool on) { return "Датчик движения: " + onOff(on) + ". Кнопка засчитывается всегда."; }
+std::string timeoutSet(int hours) { return "Timeout: " + std::to_string(hours) + " h"; }
+std::string graceSet(int minutes) { return "Grace period: " + std::to_string(minutes) + " min"; }
+std::string motionSet(bool on) { return "Motion: " + onOff(on) + ". The check-in button always counts."; }
 
 std::string contactSaved(const Contact& c, bool added) {
-    return std::string(added ? "Контакт добавлен: " : "Контакт обновлён: ") + contactLine(c);
+    return std::string(added ? "Contact added: " : "Contact updated: ") + contactLine(c);
 }
 
-std::string contactDeleted(const Contact& c) { return "Контакт удалён: " + contactLine(c); }
-std::string callSet(bool on) { return "Дозвон: " + onOff(on); }
-std::string soundSet(bool on) { return "Звук после тревоги: " + onOff(on); }
+std::string contactDeleted(const Contact& c) { return "Contact deleted: " + contactLine(c); }
+std::string callSet(bool on) { return "Calls: " + onOff(on); }
+std::string soundSet(bool on) { return "Sound after alert: " + onOff(on); }
 
 std::string heartbeatSet(int days) {
-    if (days == 0) return "Контрольное сообщение: выключено";
-    return "Контрольное сообщение: раз в " + std::to_string(days) + " сут";
+    if (days == 0) return "Heartbeat: off";
+    return "Heartbeat: every " + std::to_string(days) + " d";
 }
 
-std::string nameSet(const std::string& name) { return "Имя прибора: " + name; }
+std::string nameSet(const std::string& name) { return "Device name: " + name; }
 
-// --- Ошибки команд ---
+// --- Command errors ---
 
-std::string unknownCommand() { return std::string("Команда не распознана.") + kHelpHint; }
-std::string adminOnly() { return std::string("Эта команда доступна только администратору.") + kHelpHint; }
+std::string unknownCommand() { return std::string("Unknown command.") + kHelpHint; }
+std::string adminOnly() { return std::string("Only an administrator can use this command.") + kHelpHint; }
 
 std::string badTimeout() {
-    return "Порог должен быть от " + std::to_string(Settings::kMinTimeoutHours) + " до " +
-           std::to_string(Settings::kMaxTimeoutHours) + " ч." + kHelpHint;
+    return "Timeout must be in the range " + std::to_string(Settings::kMinTimeoutHours) + " to " +
+           std::to_string(Settings::kMaxTimeoutHours) + " h." + kHelpHint;
 }
 
 std::string badGrace() {
-    return "Предтревога должна быть от " + std::to_string(Settings::kMinGraceMinutes) + " до " +
-           std::to_string(Settings::kMaxGraceMinutes) + " мин." + kHelpHint;
+    return "Grace period must be in the range " + std::to_string(Settings::kMinGraceMinutes) + " to " +
+           std::to_string(Settings::kMaxGraceMinutes) + " min." + kHelpHint;
 }
 
-std::string badOnOff() { return std::string("Укажите ON или OFF.") + kHelpHint; }
+std::string badOnOff() { return std::string("Specify ON or OFF.") + kHelpHint; }
 
 std::string badHeartbeat() {
-    return "Контрольное сообщение: от " + std::to_string(Settings::kMinHeartbeatDays) + " до " +
-           std::to_string(Settings::kMaxHeartbeatDays) + " сут или OFF." + kHelpHint;
+    return "Heartbeat: use " + std::to_string(Settings::kMinHeartbeatDays) + " to " +
+           std::to_string(Settings::kMaxHeartbeatDays) + " d or OFF." + kHelpHint;
 }
 
 std::string badName() {
-    return "Имя: до " + std::to_string(Settings::kMaxNameChars) + " символов, только буквы, цифры и пробелы." + kHelpHint;
+    return "Name: up to " + std::to_string(Settings::kMaxNameChars) + " characters. Use letters, digits and spaces only." + kHelpHint;
 }
 
-std::string badPhone() { return std::string("Неверный номер. Пример: +79001234567 или 89001234567.") + kHelpHint; }
+std::string badPhone() { return std::string("Invalid number. Try +79001234567 or 89001234567.") + kHelpHint; }
 
-std::string badPause() { return std::string("Пауза: от 1 ч до 30 сут, например PAUSE 12h или PAUSE 3d.") + kHelpHint; }
+std::string badPause() { return std::string("Pause for 1 hour to 30 days. Try PAUSE 12h or PAUSE 3d.") + kHelpHint; }
 
 std::string contactLimit() {
-    return "Достигнут предел: " + std::to_string(Settings::kMaxContacts) + " контактов. Удалите лишний командой DEL." +
+    return "Contact limit: " + std::to_string(Settings::kMaxContacts) + " contacts. Remove one with DEL." +
            kHelpHint;
 }
 
-std::string contactNotFound() { return std::string("Номер не найден в списке контактов.") + kHelpHint; }
+std::string contactNotFound() { return std::string("Number missing from contact list.") + kHelpHint; }
 
 std::string lastAdmin() {
-    return std::string("Нужен хотя бы один администратор: последнего нельзя удалить или разжаловать.") + kHelpHint;
+    return std::string("At least one administrator is required. You cannot remove or demote the last one.") + kHelpHint;
 }
 
-std::string needAdminFirst() { return std::string("Сначала добавьте администратора: ADD номер ADMIN.") + kHelpHint; }
+std::string needAdminFirst() { return std::string("Add an administrator first with ADD number ADMIN.") + kHelpHint; }
 
-// --- Здоровье прибора ---
+// --- Device health ---
 
 std::string boot(const std::string& deviceName, ResetReason reason, const StatusInfo& s) {
     std::string out;
     switch (reason) {
         case ResetReason::PowerOn:
-            out = deviceName + ": прибор включён.";
+            out = deviceName + ": device powered on.";
             break;
         case ResetReason::Watchdog:
-            out = deviceName + ": прибор перезапущен (watchdog).";
+            out = deviceName + ": device restarted (watchdog).";
             break;
         case ResetReason::Software:
-            out = deviceName + ": прибор перезапущен (программный сброс).";
+            out = deviceName + ": device restarted (software reset).";
             break;
         case ResetReason::Other:
-            out = deviceName + ": прибор перезапущен (сбой питания или прошивки).";
+            out = deviceName + ": device restarted (power or firmware fault).";
             break;
     }
-    return out + " Состояние: " + stateName(s) + ". Питание: " + power(s.power) + ".";
+    return out + " State: " + stateName(s) + ". Power: " + power(s.power) + ".";
 }
 
 std::string powerLost(const std::string& deviceName, int battery) {
-    std::string out = deviceName + ": нет сетевого питания, работаю от аккумулятора";
+    std::string out = deviceName + ": mains power lost, running on battery";
     if (battery >= 0) out += " (" + std::to_string(battery) + "%)";
     return out + ".";
 }
 
 std::string powerRestored(const std::string& deviceName, int battery) {
-    std::string out = deviceName + ": питание восстановлено";
-    if (battery >= 0) out += ", аккумулятор " + std::to_string(battery) + "%";
+    std::string out = deviceName + ": power restored";
+    if (battery >= 0) out += ", battery " + std::to_string(battery) + "%";
     return out + ".";
 }
 
 std::string batteryLow(const std::string& deviceName, int battery) {
-    return deviceName + ": низкий заряд аккумулятора, " + std::to_string(battery) + "%. Подключите питание.";
+    return deviceName + ": low battery, " + std::to_string(battery) + "%. Connect power.";
 }
 
 std::string batteryCritical(const std::string& deviceName, int battery) {
-    return deviceName + ": аккумулятор разряжен (" + std::to_string(battery) + "%), прибор скоро отключится.";
+    return deviceName + ": battery depleted (" + std::to_string(battery) + "%). Shutdown imminent.";
 }
 
 std::string heartbeat(const std::string& deviceName, const StatusInfo& s) {
-    std::string out = deviceName + ": прибор работает. Состояние: " + stateName(s) + ". Питание: " + power(s.power) + ".";
-    if (s.signal >= 0) out += " Сигнал: " + std::to_string(s.signal) + "%.";
+    std::string out = deviceName + ": device running. State: " + stateName(s) + ". Power: " + power(s.power) + ".";
+    if (s.signal >= 0) out += " Signal: " + std::to_string(s.signal) + "%.";
     return out;
 }
 
-// --- Консоль ---
+// --- Console ---
 
 std::string consoleUnconfigured() {
-    return "Прибор не настроен: нет администратора. Добавьте его командой ADD номер ADMIN [имя], например ADD +79001234567 ADMIN Саша";
+    return "Device unconfigured. Add the first administrator with ADD number ADMIN [name], e.g. ADD +79001234567 ADMIN Alex";
 }
 
 std::string consoleIgnoredSms(const std::string& sender) {
-    return "SMS с номера " + sender + " проигнорировано: номера нет в списке контактов";
+    return "SMS from " + sender + " ignored. Sender is not a contact.";
 }
 
 }  // namespace alarmcore::msg

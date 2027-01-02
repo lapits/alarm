@@ -2,84 +2,84 @@
 
 ## Purpose
 
-Определяет, что прибор считает признаком жизни владельца, как отсчитывает время без активности и как даёт владельцу шанс отменить тревогу до того, как она уйдёт контактам.
+Define which events count as a check-in, how the device measures inactivity and how the resident can cancel a pending alert before contacts receive it.
 
 ## ADDED Requirements
 
-### Requirement: Источники активности
-Нажатие кнопки «Я в порядке» SHALL всегда засчитываться как активность: это однозначный признак того, что человек жив и рядом. Датчик движения SHALL быть дополнительным источником, который включается и выключается настройкой (по умолчанию выключен).
+### Requirement: Activity sources
+The device SHALL always count a press of the “I’m OK” button as activity because the resident checks in directly. It SHALL offer a configurable motion sensor as an additional source of activity. The sensor is disabled by default.
 
-#### Scenario: Нажатие кнопки
-- **WHEN** владелец коротко нажимает кнопку «Я в порядке»
-- **THEN** прибор засчитывает активность, сбрасывает таймер неактивности и подтверждает нажатие коротким звуковым сигналом и вспышкой светодиода
+#### Scenario: Button press
+- **WHEN** the resident briefly presses “I’m OK”
+- **THEN** the device records activity, resets the inactivity timer and confirms the press with a short beep and an LED flash
 
-#### Scenario: Кнопка при включённом датчике движения
-- **WHEN** датчик движения включён, идёт предтревога, и владелец нажимает кнопку «Я в порядке»
-- **THEN** предтревога отменяется так же, как без датчика
+#### Scenario: Button press with motion sensing enabled
+- **WHEN** the motion sensor is enabled, a pre-alert is in progress and the resident presses “I’m OK”
+- **THEN** the device cancels the pre-alert just as it would with the sensor disabled
 
-#### Scenario: Датчик движения выключен
-- **WHEN** датчик движения выключен и он срабатывает
-- **THEN** прибор не засчитывает активность и таймер не сбрасывается
+#### Scenario: Motion sensing disabled
+- **WHEN** the motion sensor triggers while disabled
+- **THEN** the device records no activity and the timer continues without resetting
 
-#### Scenario: Датчик движения включён
-- **WHEN** датчик движения включён и происходит подтверждённое движение
-- **THEN** прибор засчитывает активность и сбрасывает таймер
+#### Scenario: Motion sensing enabled
+- **WHEN** the motion sensor is enabled and motion is confirmed
+- **THEN** the device records activity and resets the timer
 
-### Requirement: Подтверждение движения
-Когда датчик движения включён, прибор SHALL засчитывать движение как активность только после подтверждения: не менее двух срабатываний датчика в пределах окна подтверждения (по умолчанию 2 минуты). Так единичная помеха не сбрасывает таймер.
+### Requirement: Motion confirmation
+When motion sensing is enabled, the device SHALL count motion as activity only after at least two sensor triggers within the confirmation window (two minutes by default). A single spurious trigger cannot reset the timer.
 
-#### Scenario: Единичное срабатывание
-- **WHEN** датчик движения срабатывает один раз и в течение окна подтверждения больше не срабатывает
-- **THEN** прибор не засчитывает активность
+#### Scenario: Single trigger
+- **WHEN** the motion sensor triggers once and does not trigger again during the confirmation window
+- **THEN** the device records no activity
 
-#### Scenario: Подтверждённое движение
-- **WHEN** датчик движения срабатывает дважды в пределах окна подтверждения
-- **THEN** прибор засчитывает активность в момент второго срабатывания
+#### Scenario: Confirmed motion
+- **WHEN** the motion sensor triggers twice within the confirmation window
+- **THEN** the device records activity at the time of the second trigger
 
-### Requirement: Таймер неактивности
-Прибор SHALL отсчитывать время с момента последней засчитанной активности. Когда оно достигает порога неактивности, прибор SHALL перейти в предтревогу. Порог по умолчанию 24 часа, допустимый диапазон от 1 часа до 7 суток.
+### Requirement: Inactivity timer
+The device SHALL track elapsed time since the last recorded activity. When that time reaches the inactivity threshold, the device SHALL enter the pre-alert state. The threshold defaults to 24 hours and can range from one hour to seven days.
 
-#### Scenario: Порог не достигнут
-- **WHEN** с последней активности прошло меньше порога
-- **THEN** прибор остаётся в режиме наблюдения и ничего не рассылает
+#### Scenario: Below the threshold
+- **WHEN** less than the threshold interval has passed since the last activity
+- **THEN** the device continues monitoring without sending messages
 
-#### Scenario: Порог достигнут
-- **WHEN** с последней активности прошло время, равное порогу
-- **THEN** прибор переходит в предтревогу
+#### Scenario: Threshold reached
+- **WHEN** the time since the last activity equals the threshold
+- **THEN** the device enters the pre-alert state
 
-### Requirement: Предтревога и её отмена
-Во время предтревоги прибор SHALL подавать прерывистый звуковой сигнал и часто мигать светодиодом в течение льготного периода (по умолчанию 15 минут, диапазон 1–120 минут). Любая засчитанная активность в этот период SHALL отменить предтревогу и сбросить таймер. Если за льготный период активности не было, прибор SHALL перейти к тревоге (см. `alert-delivery`).
+### Requirement: Pre-alert and cancellation
+During the pre-alert the device SHALL beep intermittently and flash the LED rapidly throughout the grace period (15 minutes by default, configurable from 1 to 120 minutes). Any activity recorded during this period SHALL cancel the pre-alert and reset the timer. If the grace period expires without activity, the device SHALL raise an alert (see `alert-delivery`).
 
-#### Scenario: Владелец отменяет предтревогу
-- **WHEN** прибор в предтревоге и владелец нажимает кнопку «Я в порядке»
-- **THEN** звук и мигание прекращаются, таймер сбрасывается, тревога не рассылается
+#### Scenario: Resident cancels the pre-alert
+- **WHEN** the resident presses “I’m OK” during a pre-alert
+- **THEN** the beeping and flashing stop, the timer resets and the device sends no alert
 
-#### Scenario: Предтревога не отменена
-- **WHEN** льготный период истёк без засчитанной активности
-- **THEN** прибор переходит к тревоге неактивности
+#### Scenario: Pre-alert expires
+- **WHEN** the grace period expires without recorded activity
+- **THEN** the device raises an inactivity alert
 
-### Requirement: Пауза наблюдения
-Прибор SHALL поддерживать паузу наблюдения на заданный срок (до 30 суток), например когда владелец уехал. Во время паузы таймер неактивности не работает, а срабатывания датчика движения игнорируются. Пауза SHALL заканчиваться при истечении срока, по команде возобновления или при нажатии кнопки «Я в порядке». После окончания паузы таймер SHALL начинать отсчёт заново с полного порога.
+### Requirement: Pausing monitoring
+The device SHALL support a timed pause of up to 30 days, for example when the resident is away. While paused, the inactivity timer stops and the device ignores motion triggers. The pause SHALL end when the specified time expires, a resume command arrives or the resident presses “I’m OK”. At the end of a pause the timer SHALL restart with the full threshold interval.
 
-#### Scenario: Истечение паузы
-- **WHEN** срок паузы истёк
-- **THEN** прибор возобновляет наблюдение, и таймер отсчитывает полный порог с момента окончания паузы
+#### Scenario: Pause expires
+- **WHEN** the specified pause ends
+- **THEN** the device resumes monitoring and starts a full threshold interval from the end of the pause
 
-#### Scenario: Владелец вернулся раньше
-- **WHEN** прибор на паузе и владелец нажимает кнопку «Я в порядке»
-- **THEN** пауза снимается, наблюдение возобновляется с полного порога
+#### Scenario: Resident returns early
+- **WHEN** the resident presses “I’m OK” while monitoring is paused
+- **THEN** the device ends the pause and resumes monitoring with the full threshold interval
 
-#### Scenario: Движение на паузе
-- **WHEN** прибор на паузе и датчик движения срабатывает
-- **THEN** пауза не снимается, активность не засчитывается
+#### Scenario: Motion during a pause
+- **WHEN** the motion sensor triggers while monitoring is paused
+- **THEN** the pause remains in effect and the device records no activity
 
-### Requirement: Сохранение состояния при перезапуске
-Прибор SHALL хранить время последней активности и состояние паузы в энергонезависимой памяти. После перезапуска прибор SHALL восстановить отсчёт по сохранённому времени, если текущее время известно. Если текущее время неизвестно, прибор SHALL начать отсчёт полного порога с момента включения.
+### Requirement: State recovery after restart
+The device SHALL store the last activity time and pause state in nonvolatile memory. After a restart, the device SHALL use the saved time to restore the countdown if the current time is known. If the current time is unknown, the device SHALL start a full threshold interval at power-up.
 
-#### Scenario: Перезапуск с известным временем
-- **WHEN** прибор перезапустился, последняя активность была 10 часов назад, порог 24 часа, и прибор получил текущее время
-- **THEN** до предтревоги остаётся 14 часов
+#### Scenario: Restart with known time
+- **WHEN** the device restarts, the last activity occurred 10 hours ago, the threshold is 24 hours and the device obtains the current time
+- **THEN** 14 hours remain until the pre-alert
 
-#### Scenario: Перезапуск без времени
-- **WHEN** прибор перезапустился и не может получить текущее время
-- **THEN** прибор отсчитывает полный порог с момента включения
+#### Scenario: Restart without a time source
+- **WHEN** the device restarts and cannot obtain the current time
+- **THEN** it counts a full threshold interval from power-up

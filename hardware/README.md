@@ -10,6 +10,8 @@ The first home unit is being developed around the **LILYGO T-A7670E-S3-Standard*
 | Optional motion sensor | Confirmed movement restarts the inactivity timer. The bench test supplies simulated sensor pulses. |
 | Buzzer, indicator and backup battery | Planned for the home trial. Audible reminders and battery life still need hardware tests. |
 
+[Hardware requirements](bom.md)
+
 ## Test records
 
 - [First USB connection and modem identification](https://github.com/lapits/alarm/blob/pc-simulator/hardware/first-start-check.md)

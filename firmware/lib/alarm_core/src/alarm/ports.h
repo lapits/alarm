@@ -1,8 +1,8 @@
 #pragma once
 
-// Порты ядра: всё, через что логика прибора общается с внешним миром.
-// Реализации для ESP32 и модема живут в src/hal (этап 2),
-// фейки для тестов на ПК — в test/support.
+// Interfaces between the device core and its environment.
+// ESP32 and modem adapters belong in src/hal (stage 2).
+// Native test doubles live in test/support.
 
 #include <cstdint>
 #include <optional>
@@ -11,8 +11,8 @@
 
 namespace alarmcore {
 
-// Монотонное время в миллисекундах от включения прибора.
-// Знаковое: моменты до включения (восстановленные после перезапуска) отрицательны.
+// Monotonic milliseconds since power-on.
+// Signed so restored timestamps can refer to events before startup.
 using Millis = int64_t;
 
 constexpr Millis kSecond = 1000;
@@ -23,15 +23,15 @@ constexpr Millis kDay = 24 * kHour;
 class Clock {
 public:
     virtual ~Clock() = default;
-    // Монотонные часы: не прыгают при смене настенного времени.
+    // Monotonic clock, independent of wall time adjustments.
     virtual Millis monoMs() const = 0;
-    // Настенное время UTC (секунды Unix). Пусто, пока сеть не сообщила время.
+    // UTC wall time in Unix seconds. Unavailable until the network supplies the time.
     virtual std::optional<int64_t> utcSeconds() const = 0;
-    // Смещение местного времени от UTC в минутах (из сети).
+    // Local UTC offset in minutes from the network.
     virtual int tzOffsetMinutes() const = 0;
 };
 
-// Энергонезависимое хранилище «ключ — блок байтов».
+// Nonvolatile key-value storage for byte arrays.
 class Storage {
 public:
     virtual ~Storage() = default;
@@ -40,36 +40,36 @@ public:
 };
 
 struct IncomingSms {
-    std::string sender;  // номер отправителя в том виде, в каком его дала сеть
+    std::string sender;  // sender number as supplied by the network
     std::string text;    // UTF-8
 };
 
 enum class CallStatus {
-    Idle,      // звонка нет
-    Dialing,   // набор номера
-    Ringing,   // у абонента звонит
-    Answered,  // абонент ответил
-    Ended,     // звонок завершён (сброс, занято, нет ответа, ошибка)
+    Idle,      // no call
+    Dialing,   // dialing
+    Ringing,   // ringing at the recipient
+    Answered,  // answered
+    Ended,     // call ended (hang-up, busy, no answer or error)
 };
 
-// Сотовый модем: SMS, звонки, состояние сети.
+// Cellular modem for SMS, calls and network status.
 class SmsGateway {
 public:
     virtual ~SmsGateway() = default;
     virtual bool networkRegistered() = 0;
-    // Уровень сигнала 0–100 %, -1 если неизвестен.
+    // Signal strength from 0 to 100 percent, or -1 if unknown.
     virtual int signalPercent() = 0;
-    // Отправка SMS (текст в UTF-8, длинный текст модем режет на сегменты сам).
-    // Блокирующая: возвращает true, если модем подтвердил отправку.
+    // Send an SMS using UTF-8. The modem handles segmentation of long messages.
+    // Blocks until the modem responds. Return true if the send was confirmed.
     virtual bool sendSms(const std::string& to, const std::string& text) = 0;
-    // Забрать одно входящее SMS, если есть.
+    // Read one incoming SMS if available.
     virtual bool receiveSms(IncomingSms& out) = 0;
     virtual bool dial(const std::string& to) = 0;
     virtual CallStatus callStatus() = 0;
     virtual void hangup() = 0;
 };
 
-// Сырые уровни входов. Подавление дребезга и подтверждение движения — в ядре.
+// Raw input levels. The core debounces buttons and confirms motion.
 class Inputs {
 public:
     virtual ~Inputs() = default;
@@ -80,23 +80,23 @@ public:
 
 enum class LedPattern {
     Off,
-    Normal,        // норма
-    NoNetwork,     // нет сотовой сети
-    Unconfigured,  // не настроен (нет администратора)
-    PreAlert,      // предтревога
-    AlertActive,   // тревога активна: частое яркое мигание
-    LowBattery,    // низкий заряд
+    Normal,        // normal
+    NoNetwork,     // no cellular service
+    Unconfigured,  // unconfigured (no administrator)
+    PreAlert,      // reminder
+    AlertActive,   // active alert with rapid bright flashes
+    LowBattery,    // low battery
 };
 
 enum class BuzzerPattern {
     Off,
-    PreAlert,       // прерывистый сигнал в льготный период
-    AlertReminder,  // короткая серия раз в минуту, пока тревогу не подтвердят
+    PreAlert,       // intermittent tone during the grace period
+    AlertReminder,  // short burst once a minute until acknowledgment
 };
 
 enum class Beep {
-    Click,       // подтверждение нажатия «Я в порядке»
-    SosConfirm,  // подтверждение запуска SOS
+    Click,       // check-in confirmation
+    SosConfirm,  // SOS activation confirmation
 };
 
 class Indicator {
@@ -110,13 +110,13 @@ public:
 class PowerMonitor {
 public:
     virtual ~PowerMonitor() = default;
-    // Есть ли сетевое питание (5 В от USB-зарядки).
+    // External power available (5 V USB charger).
     virtual bool externalPower() = 0;
-    // Заряд аккумулятора 0–100 %, -1 если неизвестен.
+    // Battery charge from 0 to 100 percent, or -1 if unknown.
     virtual int batteryPercent() = 0;
 };
 
-// USB-консоль: сюда ядро пишет служебные сообщения.
+// USB console for core diagnostics.
 class Console {
 public:
     virtual ~Console() = default;
@@ -124,10 +124,10 @@ public:
 };
 
 enum class ResetReason {
-    PowerOn,   // включение питания
-    Watchdog,  // сторожевой таймер
-    Software,  // программный сброс
-    Other,     // прочее (просадка питания, сбой)
+    PowerOn,   // power-on
+    Watchdog,  // watchdog
+    Software,  // software reset
+    Other,     // other cause (brownout or fault)
 };
 
 }  // namespace alarmcore

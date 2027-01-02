@@ -1,5 +1,5 @@
-// Здоровье прибора: питание, аккумулятор, уведомление о включении, heartbeat
-// (задачи 5.1, 5.2, спецификация device-health).
+// Device health including power, battery, startup notification and heartbeat
+// (tasks 5.1 and 5.2, device-health specification).
 
 #include <unity.h>
 
@@ -13,7 +13,7 @@ static Rig* rig = nullptr;
 void setUp() {
     rig = new Rig();
     rig->clock.setTz(180);
-    rig->clock.setUtc(kSomeUtc);  // 02.10 12:00 по местному времени
+    rig->clock.setUtc(kSomeUtc);  // 02.10 12:00 local time
     rig->start();
     rig->configure();
 }
@@ -33,27 +33,27 @@ void expectLast(const char* phone, const std::string& fragment) {
 
 }  // namespace
 
-// --- Контроль питания ---
+// --- Power monitoring ---
 
-// Сценарий «Отключили свет».
+// Power outage.
 void test_power_outage_and_restore() {
     rig->power.battery = 85;
     rig->power.external = false;
     rig->runFor(kMinute + 50 * kSecond);
-    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "сетевого питания"));
+    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "mains power"));
     rig->runFor(15 * kSecond);
-    expectLast(kAdminPhone, "Тревожная кнопка: нет сетевого питания, работаю от аккумулятора (85%)");
-    TEST_ASSERT_TRUE(rig->gw.sentTo(kUserPhone).empty());  // только администраторам
+    expectLast(kAdminPhone, "Alarm button: mains power lost, running on battery (85%)");
+    TEST_ASSERT_TRUE(rig->gw.sentTo(kUserPhone).empty());  // administrators only
 
     rig->runFor(8 * kMinute);
     rig->power.external = true;
     rig->power.battery = 80;
     rig->runFor(5 * kSecond);
-    expectLast(kAdminPhone, "питание восстановлено, аккумулятор 80%");
+    expectLast(kAdminPhone, "power restored, battery 80%");
     TEST_ASSERT_TRUE(rig->gw.sentTo(kUserPhone).empty());
 }
 
-// Сценарий «Кратковременный провал».
+// Brief dip in power.
 void test_short_dip_sends_nothing() {
     rig->power.external = false;
     rig->runFor(30 * kSecond);
@@ -62,7 +62,7 @@ void test_short_dip_sends_nothing() {
     TEST_ASSERT_TRUE(rig->gw.sent.empty());
 }
 
-// Сценарий «Аккумулятор садится».
+// Discharging battery.
 void test_battery_low_warns_once_then_critical() {
     rig->power.external = false;
     rig->power.battery = 50;
@@ -71,35 +71,35 @@ void test_battery_low_warns_once_then_critical() {
     rig->runFor(kMinute);
     rig->power.battery = 18;
     rig->runFor(kHour);
-    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kAdminPhone, "низкий заряд аккумулятора, 20%"));
+    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kAdminPhone, "low battery, 20%"));
     rig->power.battery = 5;
     rig->runFor(kMinute);
-    expectLast(kAdminPhone, "аккумулятор разряжен (5%), прибор скоро отключится");
+    expectLast(kAdminPhone, "battery depleted (5%). Shutdown imminent");
     rig->power.battery = 4;
     rig->runFor(kMinute);
-    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kAdminPhone, "разряжен"));
+    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kAdminPhone, "depleted"));
 }
 
 void test_low_battery_on_mains_is_not_reported() {
     rig->power.external = true;
-    rig->power.battery = 10;  // заряжается
+    rig->power.battery = 10;  // charging
     rig->runFor(kHour);
     TEST_ASSERT_TRUE(rig->gw.sent.empty());
 }
 
-// --- Уведомление о включении ---
+// --- Startup notification ---
 
 void test_boot_notification_after_watchdog() {
     rig->reboot(kMinute, ResetReason::Watchdog);
     rig->flush();
-    expectLast(kAdminPhone, "Тревожная кнопка: прибор перезапущен (watchdog). Состояние: наблюдение");
+    expectLast(kAdminPhone, "Alarm button: device restarted (watchdog). State: monitoring");
     TEST_ASSERT_TRUE(rig->gw.sentTo(kUserPhone).empty());
 }
 
 void test_boot_notification_after_power_on() {
     rig->reboot(kMinute, ResetReason::PowerOn);
     rig->flush();
-    expectLast(kAdminPhone, "прибор включён");
+    expectLast(kAdminPhone, "device powered on");
 }
 
 void test_unconfigured_boot_sends_nothing() {
@@ -109,33 +109,33 @@ void test_unconfigured_boot_sends_nothing() {
     TEST_ASSERT_TRUE(fresh.gw.sent.empty());
 }
 
-// --- Периодический heartbeat ---
+// --- Periodic heartbeat ---
 
-// Сценарий «Плановый heartbeat».
+// Scheduled heartbeat.
 void test_heartbeat_every_seven_days_at_noon() {
     runUntil(7 * kDay - kMinute, 5 * kSecond);  // 09.10 11:59
-    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "прибор работает"));
+    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "device running"));
     runUntil(7 * kDay + 10 * kSecond, kSecond);  // 09.10 12:00
-    expectLast(kAdminPhone, "Тревожная кнопка: прибор работает. Состояние:");
-    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kUserPhone, "прибор работает"));  // только администраторам
+    expectLast(kAdminPhone, "Alarm button: device running. State:");
+    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kUserPhone, "device running"));  // administrators only
     runUntil(14 * kDay + 10 * kSecond, 5 * kSecond);
-    TEST_ASSERT_EQUAL(2, (int)rig->countTo(kAdminPhone, "прибор работает"));
+    TEST_ASSERT_EQUAL(2, (int)rig->countTo(kAdminPhone, "device running"));
 }
 
-// Сценарий «Heartbeat выключен».
+// Heartbeats disabled.
 void test_heartbeat_off() {
     rig->sms(kAdminPhone, "HEARTBEAT OFF");
     runUntil(8 * kDay, 5 * kSecond);
-    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "прибор работает"));
+    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "device running"));
 }
 
 void test_heartbeat_schedule_survives_reboot() {
     runUntil(5 * kDay, 5 * kSecond);
     rig->reboot(kHour);
     runUntil(2 * kDay - kHour - kMinute, 5 * kSecond);  // 09.10 11:59
-    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "прибор работает"));
+    TEST_ASSERT_EQUAL(0, (int)rig->countTo(kAdminPhone, "device running"));
     runUntil(2 * kDay - kHour + 10 * kSecond, kSecond);
-    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kAdminPhone, "прибор работает"));
+    TEST_ASSERT_EQUAL(1, (int)rig->countTo(kAdminPhone, "device running"));
 }
 
 int main() {

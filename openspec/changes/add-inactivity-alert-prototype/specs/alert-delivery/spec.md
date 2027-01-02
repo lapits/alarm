@@ -2,98 +2,98 @@
 
 ## Purpose
 
-Определяет, как прибор сообщает контактам о возможной беде: какие бывают тревоги, что в них пишется, как они повторяются, подтверждаются и снимаются.
+Define how the device alerts contacts to a possible emergency, including alert types, message content, repeat notifications, acknowledgment and cancellation.
 
 ## ADDED Requirements
 
-### Requirement: Тревога неактивности
-Когда предтревога не отменена, прибор SHALL отправить SMS-тревогу каждому контакту из списка (от 1 до 5 номеров).
+### Requirement: Inactivity alert
+If the pre-alert expires without cancellation, the device SHALL send an SMS alert to every contact on the list (one to five numbers).
 
-#### Scenario: Рассылка тревоги
-- **WHEN** льготный период предтревоги истёк без активности и в списке 3 контакта
-- **THEN** каждый из 3 контактов получает SMS-тревогу
+#### Scenario: Sending the alert
+- **WHEN** the pre-alert grace period expires without activity and there are three contacts
+- **THEN** each of the three contacts receives an SMS alert
 
-### Requirement: Тревога SOS
-Удержание кнопки SOS не менее 2 секунд SHALL немедленно запускать тревогу SOS без предтревоги. Более короткое нажатие SHALL игнорироваться. Прибор SHALL подтвердить запуск SOS отличимым звуковым сигналом.
+### Requirement: SOS alert
+Holding the SOS button for at least two seconds SHALL trigger an immediate SOS alert without a pre-alert. The device SHALL ignore shorter presses and SHALL confirm activation with a distinct sound.
 
-#### Scenario: Удержание SOS
-- **WHEN** владелец удерживает кнопку SOS 2 секунды
-- **THEN** прибор подаёт сигнал подтверждения и сразу рассылает SMS-тревогу SOS всем контактам
+#### Scenario: Holding SOS
+- **WHEN** the resident holds the SOS button for two seconds
+- **THEN** the device sounds a confirmation and immediately sends an SOS text to all contacts
 
-#### Scenario: Случайное касание SOS
-- **WHEN** кнопка SOS нажата меньше чем на 2 секунды
-- **THEN** тревога не запускается
+#### Scenario: Accidental SOS press
+- **WHEN** the SOS button is pressed for less than two seconds
+- **THEN** no alert starts
 
-#### Scenario: SOS в паузе
-- **WHEN** прибор на паузе и владелец удерживает кнопку SOS 2 секунды
-- **THEN** тревога SOS рассылается так же, как без паузы
+#### Scenario: SOS during a pause
+- **WHEN** monitoring is paused and the resident holds SOS for two seconds
+- **THEN** the device sends the SOS alert as it would during normal monitoring
 
-#### Scenario: SOS во время тревоги неактивности
-- **WHEN** активна тревога неактивности и владелец удерживает кнопку SOS 2 секунды
-- **THEN** тревога становится тревогой SOS: всем контактам уходит SMS-тревога SOS, и график повторов начинается заново
+#### Scenario: SOS during an inactivity alert
+- **WHEN** an inactivity alert is active and the resident holds SOS for two seconds
+- **THEN** the alert changes to SOS, the device sends an SOS text to all contacts and the repeat schedule starts over
 
-### Requirement: Содержимое сообщения тревоги
-SMS-тревога SHALL содержать: тип тревоги (неактивность или SOS), имя прибора, время последней засчитанной активности, сколько времени прошло с неё, заряд аккумулятора и источник питания, а также подсказку, как подтвердить тревогу.
+### Requirement: Alert message content
+An SMS alert SHALL include the alert type (inactivity or SOS), device name, time of the last recorded activity, elapsed time since that activity, battery level, power source and acknowledgment instructions.
 
-#### Scenario: Текст тревоги неактивности
-- **WHEN** рассылается тревога неактивности
-- **THEN** сообщение содержит все перечисленные поля и подсказку «ответьте OK, чтобы подтвердить»
+#### Scenario: Inactivity alert text
+- **WHEN** the device sends an inactivity alert
+- **THEN** the message includes all of these fields and the instruction “Reply OK to acknowledge.”
 
-### Requirement: Повторная отправка при сбое
-Если отправка SMS конкретному контакту не удалась, прибор SHALL повторить её для этого контакта до 3 раз с интервалом не меньше 1 минуты. Если сети нет, прибор SHALL поставить сообщения в очередь и отправить их после появления сети, причём тревоги раньше остальных сообщений.
+### Requirement: Retrying failed transmissions
+If an SMS transmission fails for a particular contact, the device SHALL retry for that contact up to three times at intervals of at least one minute. If cellular service is unavailable, the device SHALL queue the messages and send them when service returns, giving alerts priority over other messages.
 
-#### Scenario: Временный сбой отправки
-- **WHEN** отправка контакту не удалась с первой попытки и удалась со второй
-- **THEN** контакт получает одно сообщение тревоги
+#### Scenario: Temporary transmission failure
+- **WHEN** the first transmission attempt for a contact fails and the second succeeds
+- **THEN** the contact receives one alert message
 
-#### Scenario: Нет сети в момент тревоги
-- **WHEN** тревога возникла, когда сотовой сети нет, а через 20 минут сеть появилась
-- **THEN** после появления сети тревога уходит всем контактам раньше прочих сообщений из очереди
+#### Scenario: No service when an alert occurs
+- **WHEN** an alert occurs without cellular service and coverage returns 20 minutes later
+- **THEN** the device sends the alert to all contacts before any other queued messages
 
-### Requirement: Повторы до подтверждения
-Пока тревога активна и не подтверждена, прибор SHALL повторять рассылку с растущими паузами между рассылками: 1 минута, 10 минут, 1 час, 3 часа, 6 часов, далее каждые 12 часов. Повторы не ограничены по числу и прекращаются только подтверждением или отбоем. Тревога подтверждается ответной SMS `OK` (без учёта регистра; латиницей или кириллицей) с номера из списка контактов.
+### Requirement: Repeating an alert until acknowledgment
+While an alert is active and unacknowledged, the device SHALL repeat the alert after progressively longer intervals of 1 minute, 10 minutes, 1 hour, 3 hours and 6 hours, then every 12 hours. Repeats continue indefinitely until acknowledgment or an all-clear. A contact acknowledges by texting `OK` from a listed number. Matching is case-insensitive and accepts Latin or Cyrillic letters.
 
-#### Scenario: Никто не подтвердил
-- **WHEN** тревога разослана в момент T и никто не отвечает
-- **THEN** повторные рассылки уходят в T+1 мин, T+11 мин, T+1 ч 11 мин, T+4 ч 11 мин, T+10 ч 11 мин, а дальше каждые 12 часов
+#### Scenario: No acknowledgment
+- **WHEN** the device sends the initial alert at time T and nobody responds
+- **THEN** it sends repeats at T+1 min, T+11 min, T+1 h 11 min, T+4 h 11 min and T+10 h 11 min, then every 12 hours
 
-#### Scenario: Контакт подтвердил
-- **WHEN** контакт отвечает `OK` на активную тревогу
-- **THEN** повторы прекращаются, подтвердивший получает ответ «тревога принята», остальные контакты получают сообщение, кто принял тревогу (имя контакта, а если имени нет, номер)
+#### Scenario: A contact acknowledges
+- **WHEN** a contact replies `OK` to an active alert
+- **THEN** repeats stop, the sender receives “Alert acknowledged. Other contacts notified.” and the device tells the others who acknowledged by name or, if unnamed, by number
 
-#### Scenario: Подтверждение без тревоги
-- **WHEN** контакт присылает `OK`, а активной тревоги нет
-- **THEN** прибор отвечает «Активной тревоги нет» и ничего не меняет
+#### Scenario: Acknowledgment without an alert
+- **WHEN** a contact sends `OK` with no active alert
+- **THEN** the device replies “No active alert.” and leaves its state unchanged
 
-### Requirement: Индикация активной тревоги
-Пока тревога активна, светодиод SHALL часто мигать, чтобы прибор было легко найти, в том числе в темноте. Мигание SHALL продолжаться и после подтверждения тревоги неактивности, до отбоя. Звуковой сигнал после рассылки SHALL быть опцией (по умолчанию выключен): если она включена, прибор подаёт короткую звуковую серию раз в минуту, пока тревогу не подтвердят.
+### Requirement: Active alert indication
+During an active alert the LED SHALL flash rapidly so the device is easy to find even in the dark. After acknowledgment of an inactivity alert the LED SHALL keep flashing until the all-clear. Sound after transmission SHALL be optional and disabled by default. When enabled, the device plays a short series of beeps once a minute until acknowledgment.
 
-#### Scenario: Звук выключен
-- **WHEN** тревога разослана и опция звука выключена
-- **THEN** светодиод мигает, звука нет
+#### Scenario: Sound disabled
+- **WHEN** the alert has been sent and sound is disabled
+- **THEN** the LED flashes and the device stays silent
 
-#### Scenario: Звук включён
-- **WHEN** тревога разослана, опция звука включена, и никто не подтвердил
-- **THEN** раз в минуту звучит короткая серия, а после подтверждения звук прекращается, мигание продолжается до отбоя
+#### Scenario: Sound enabled
+- **WHEN** the alert has been sent, sound is enabled and nobody has acknowledged
+- **THEN** a short series of beeps plays once a minute until acknowledgment, after which the sound stops and the LED keeps flashing until the all-clear
 
-### Requirement: Отбой тревоги неактивности
-Если во время активной тревоги неактивности (подтверждённой или нет) засчитана активность, прибор SHALL разослать всем контактам сообщение об отбое с временем активности, прекратить повторы и индикацию тревоги и вернуться к наблюдению. Тревога SOS активностью SHALL NOT сниматься: её снимает только подтверждение контакта, после которого прибор возвращается к наблюдению.
+### Requirement: Clearing an inactivity alert
+If the device records activity during an acknowledged or unacknowledged inactivity alert, it SHALL send all contacts an all-clear with the time of activity, stop repeats and alert indications and resume monitoring. Activity SHALL NOT clear an SOS alert. Only acknowledgment by a contact clears SOS and returns the device to monitoring.
 
-#### Scenario: Владелец нажал кнопку после тревоги
-- **WHEN** тревога неактивности активна и владелец нажимает «Я в порядке»
-- **THEN** все контакты получают «Отбой: активность в ЧЧ:ММ», повторы прекращаются
+#### Scenario: Resident checks in after an alert
+- **WHEN** an inactivity alert is active and the resident presses “I’m OK”
+- **THEN** all contacts receive “All clear: activity at HH:MM” with the actual activity time and repeats stop
 
-#### Scenario: Нажатие кнопки после SOS
-- **WHEN** тревога SOS активна и владелец нажимает «Я в порядке»
-- **THEN** тревога SOS остаётся активной до подтверждения контактом
+#### Scenario: Button press after SOS
+- **WHEN** an SOS alert is active and the resident presses “I’m OK”
+- **THEN** the SOS alert remains active until a contact acknowledges
 
-### Requirement: Дозвон при тревоге
-Если дозвон включён в настройках (по умолчанию выключен), после каждой SMS-рассылки тревоги (первой и каждой повторной) прибор SHALL по очереди звонить контактам, давая каждому звонку до 30 секунд на ответ. Дозвон SHALL прекращаться на первом отвеченном звонке. Звонок только привлекает внимание, голосового сообщения нет. Тестовое сообщение (`TEST`) дозвон не запускает.
+### Requirement: Calling contacts during an alert
+When calling is enabled (disabled by default), the device SHALL call contacts in sequence after each round of alert texts, including the first round and all repeats. Each contact has up to 30 seconds to answer. Calling SHALL stop at the first answered call. Calls attract attention without playing a voice message. The `TEST` command never triggers a call.
 
-#### Scenario: Первый контакт не ответил
-- **WHEN** дозвон включён, первый контакт не ответил за 30 секунд, второй ответил
-- **THEN** прибор звонит первому, затем второму и после ответа второго прекращает дозвон
+#### Scenario: First contact does not answer
+- **WHEN** calling is enabled, the first contact does not answer within 30 seconds and the second answers
+- **THEN** the device calls the first contact, then the second and stops calling when the second answers
 
-#### Scenario: Дозвон выключен
-- **WHEN** дозвон выключен и возникает тревога
-- **THEN** прибор отправляет только SMS
+#### Scenario: Calling disabled
+- **WHEN** calling is disabled and an alert occurs
+- **THEN** the device sends only SMS messages

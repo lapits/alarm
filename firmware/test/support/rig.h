@@ -1,7 +1,7 @@
 #pragma once
 
-// Тестовый стенд: прибор Device со всеми фейками и помощниками
-// для нажатий, перемотки времени и проверки отправленных SMS.
+// Test bench with a Device instance, simulated ports and helpers
+// for button presses, advancing time and checking outgoing SMS.
 
 #include <memory>
 #include <string>
@@ -15,7 +15,7 @@ constexpr const char* kAdminPhone = "+79001234567";
 constexpr const char* kUserPhone = "+79007654321";
 constexpr const char* kUser2Phone = "+4915112345678";
 
-// 2026-10-02 09:00:00 UTC (12:00 по Москве при смещении +180 мин)
+// 2026-10-02 09:00:00 UTC (12:00 in Moscow at UTC+180 minutes)
 constexpr int64_t kSomeUtc = 1790931600;
 
 struct Rig {
@@ -39,7 +39,7 @@ struct Rig {
         tick();
     }
 
-    // Перезапуск прибора: память сохраняется, монотонные часы начинаются заново.
+    // Restart with storage intact and reset the monotonic clock.
     void reboot(Millis offline, alarmcore::ResetReason reason = alarmcore::ResetReason::PowerOn) {
         auto utc = clock.utcSeconds();
         clock.setMono(0);
@@ -51,7 +51,7 @@ struct Rig {
 
     void tick() { dev->tick(); }
 
-    // Шагать по времени с заданным шагом, вызывая tick().
+    // Advance time in fixed steps, calling tick() each time.
     void runFor(Millis duration, Millis step = alarmcore::kSecond) {
         Millis end = clock.monoMs() + duration;
         while (clock.monoMs() < end) {
@@ -75,7 +75,7 @@ struct Rig {
         runFor(100, 10);
     }
 
-    // Один импульс датчика движения (как у AM312: ~2 с высокого уровня).
+    // One motion pulse, high for about 2 s as on the AM312.
     void motionPulse() {
         inputs.motion = true;
         runFor(2 * alarmcore::kSecond, 100);
@@ -85,19 +85,19 @@ struct Rig {
 
     std::string console_(const std::string& line) { return dev->consoleCommand(line); }
 
-    // Типичная настройка: администратор «Саша» и обычный контакт.
+    // Typical setup with Alex as administrator and a regular contact.
     void configure() {
-        dev->consoleCommand(std::string("ADD ") + kAdminPhone + " ADMIN Саша");
-        dev->consoleCommand(std::string("ADD ") + kUserPhone + " Петя");
+        dev->consoleCommand(std::string("ADD ") + kAdminPhone + " ADMIN Alex");
+        dev->consoleCommand(std::string("ADD ") + kUserPhone + " Peter");
     }
 
-    // Входящая SMS и отправка ответа.
+    // Inject a message and send the reply.
     void sms(const std::string& from, const std::string& text) {
         gw.receive(from, text);
         runFor(alarmcore::kSecond, 100);
     }
 
-    // Последнее SMS, отправленное на номер (пусто, если не было).
+    // Last SMS sent to the number, or empty if none.
     std::string lastTo(const std::string& to) const {
         auto all = gw.sentTo(to);
         return all.empty() ? std::string() : all.back();
@@ -110,7 +110,7 @@ struct Rig {
         return n;
     }
 
-    // Даём очереди выслать всё накопившееся (по одному SMS за tick).
+    // Drain the queue at one send per tick.
     void flush() { runFor(5 * alarmcore::kSecond, 100); }
 };
 

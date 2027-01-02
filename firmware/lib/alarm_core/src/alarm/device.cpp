@@ -12,7 +12,7 @@ void Device::begin(ResetReason reason) {
     syncWallClock(now);
     settings_ = loadSettings(p_.storage);
     monitor_.setLimits(settings_.timeoutMs(), settings_.graceMs());
-    monitor_.start(now);  // пока время неизвестно — полный порог с момента включения
+    monitor_.start(now);  // use the full timeout from startup until the clock is known
     monitoringActive_ = settings_.configured();
 
     saved_ = loadState(p_.storage);
@@ -40,7 +40,7 @@ void Device::tick() {
 
     alerts_.tick(now);
     if (settings_.configured()) tickHealth(now);
-    if (!alerts_.calling()) outbox_.process(now, p_.gateway);  // во время звонка модем занят
+    if (!alerts_.calling()) outbox_.process(now, p_.gateway);  // the modem is busy during a call
     if (alerts_.consumeChanged()) persist(true);
 
     if (persistDirty_ && now - lastPersist_ >= kPersistInterval) writeState(now);
@@ -69,7 +69,7 @@ DeviceState Device::state() const {
     return DeviceState::Monitoring;
 }
 
-// --- Входы и наблюдение ---
+// --- Inputs and monitoring ---
 
 void Device::pollInputs(Millis now) {
     if (okButton_.update(p_.inputs.okButtonPressed(), now)) onOkPress(now);
@@ -80,14 +80,14 @@ void Device::pollInputs(Millis now) {
 void Device::onSos(Millis now) {
     p_.indicator.beep(Beep::SosConfirm);
     if (!settings_.configured()) return;
-    alerts_.raise(AlertType::Sos, now);  // работает и на паузе
+    alerts_.raise(AlertType::Sos, now);  // also active while paused
 }
 
 void Device::onOkPress(Millis now) {
     p_.indicator.beep(Beep::Click);
     if (!settings_.configured()) return;
     touchedSinceBoot_ = true;
-    // Нажатие кнопки — всегда признак жизни: снимает паузу и засчитывается как активность.
+    // A check-in always counts as activity and ends a pause.
     if (monitor_.resume(now)) persist(true);
     registerActivity(now);
 }
@@ -162,13 +162,13 @@ msg::AlertInfo Device::alertInfo(AlertType type) const {
     return a;
 }
 
-// --- Сохранение и восстановление ---
+// --- Saving and restoring state ---
 
 void Device::syncWallClock(Millis now) {
     auto utc = p_.clock.utcSeconds();
     if (!utc) return;
     Millis candidate = *utc * 1000 - now;
-    // Секундная точность часов сети даёт дрожание до секунды — его не считаем сдвигом.
+    // The network clock has second resolution. Ignore up to one second of jitter.
     if (!wallOffset_ || candidate - *wallOffset_ > 2 * kSecond || *wallOffset_ - candidate > 2 * kSecond)
         wallOffset_ = candidate;
 }
@@ -182,9 +182,9 @@ std::optional<int64_t> Device::utcAt(Millis mono) const {
 Millis Device::monoAt(int64_t utc) const { return utc * 1000 - wallOffset_.value_or(0); }
 
 void Device::tryRestore(Millis now) {
-    if (!wallOffset_) return;  // ждём, пока сеть сообщит время
+    if (!wallOffset_) return;  // wait for the network to supply the time
     restorePending_ = false;
-    if (touchedSinceBoot_ || !settings_.configured()) return;  // свежие данные важнее сохранённых
+    if (touchedSinceBoot_ || !settings_.configured()) return;  // fresh data takes precedence over saved data
 
     if (saved_.activityUtc) lastActivity_ = monoAt(*saved_.activityUtc);
 
@@ -193,7 +193,7 @@ void Device::tryRestore(Millis now) {
         return;
     }
     std::optional<int64_t> ref = saved_.referenceUtc;
-    // Пауза закончилась, пока прибор был выключен: отсчёт от её конца.
+    // The pause expired while power was off. Count from its end.
     if (saved_.pauseEndUtc && (!ref || *saved_.pauseEndUtc > *ref)) ref = saved_.pauseEndUtc;
     if (ref) monitor_.restoreReference(monoAt(*ref));
 }
@@ -210,7 +210,7 @@ void Device::persist(bool force) {
 void Device::writeState(Millis now) {
     PersistedState s = saved_;
     if (wallOffset_) {
-        // Без настенного времени моменты не пересчитать — остаются прежние (более ранние) значения.
+        // Without wall time we cannot recalculate timestamps. Keep the previous, earlier values.
         s.referenceUtc = utcAt(monitor_.reference());
         if (lastActivity_) s.activityUtc = utcAt(*lastActivity_);
         s.pauseEndUtc = monitor_.phase() == MonitorPhase::Paused ? utcAt(monitor_.pauseEnd()) : std::nullopt;
@@ -224,7 +224,7 @@ void Device::writeState(Millis now) {
     lastPersist_ = now;
 }
 
-// --- SMS и индикация ---
+// --- SMS and indicators ---
 
 void Device::handleIncomingSms() {
     IncomingSms in;
@@ -283,8 +283,8 @@ std::string Device::statusReply() { return msg::status(statusInfo()); }
 
 std::string Device::acknowledge(const CommandSource& src) {
     std::string reply = alerts_.acknowledge(src);
-    // SOS снят подтверждением: прибор возвращается к наблюдению с полного порога,
-    // даже если до SOS успел истечь льготный период (иначе новых тревог неактивности не будет).
+    // Acknowledging SOS restarts monitoring with the full timeout,
+    // even if the grace period had already expired. Otherwise, inactivity could never trigger again.
     if (!alerts_.active() && monitor_.phase() == MonitorPhase::TimedOut) {
         monitor_.start(p_.clock.monoMs());
         persist(true);
@@ -316,7 +316,7 @@ std::string Device::resume() {
 void Device::settingsChanged() {
     saveSettings(p_.storage, settings_);
     monitor_.setLimits(settings_.timeoutMs(), settings_.graceMs());
-    // Первый администратор добавлен: наблюдение начинается с полного порога.
+    // The first administrator starts monitoring with the full timeout.
     if (settings_.configured() && !monitoringActive_) {
         Millis now = p_.clock.monoMs();
         monitoringActive_ = true;
